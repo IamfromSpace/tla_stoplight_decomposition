@@ -1,4 +1,4 @@
-{ rustPlatform, lib, tlaplus }:
+{ rustPlatform, lib, tlaplus, pkg-config, sqlite }:
   let fs = lib.fileset;
 
   in rustPlatform.buildRustPackage {
@@ -10,6 +10,8 @@
     };
     cargoRoot = "rust";
     buildAndTestSubdir = "rust";
+    nativeBuildInputs = [ pkg-config ];
+    buildInputs = [ sqlite ];
     nativeCheckInputs = [ tlaplus ];
     src =
       fs.toSource {
