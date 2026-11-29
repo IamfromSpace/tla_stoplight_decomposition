@@ -5,8 +5,8 @@
    stutters once it's done.  A step the composite doesn't allow leaves its replay
    stuck, which TLC reports as a deadlock, so if there's none, every trace is a
    behavior of the composite.  An environment step can also list the steps its
-   fuzzer considered, and ConsideredEveryStep checks that they include every
-   step it could take. *)
+   fuzzer considered, which ConsideredEveryStep and ConsideredOnlyPossibleSteps
+   check are exactly the steps it could take. *)
 
 EXTENDS Naturals, Sequences, two_phase_commit_transaction_manager_handler_trace_steps
 
@@ -49,5 +49,13 @@ ConsideredEveryStep ==
             /\ \A i \in DOMAIN currentEntry.considered : ~EvalStep(currentEntry.considered[i])
     IN  index \in DOMAIN currentTrace /\ "considered" \in DOMAIN currentEntry =>
             ~ENABLED <<StepsNotConsidered>>_<<HandlerVars, AdapterVars, EnvironmentVars>>
+
+\* Not strictly needed, as enough traces would take and so replay each step considered, but this
+\* gets more out of each trace
+ConsideredOnlyPossibleSteps ==
+    LET currentTrace == CachedTraces[trace]
+        currentEntry == currentTrace[index]
+    IN  index \in DOMAIN currentTrace /\ "considered" \in DOMAIN currentEntry =>
+            \A i \in DOMAIN currentEntry.considered : ENABLED EvalStep(currentEntry.considered[i])
 
 ====

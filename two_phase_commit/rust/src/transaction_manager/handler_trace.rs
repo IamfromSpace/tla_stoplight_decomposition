@@ -293,10 +293,11 @@ CONSTANT
 INVARIANT
     TypeOK
     ConsideredEveryStep
+    ConsideredOnlyPossibleSteps
 "#;
 
 #[tokio::test]
-async fn every_fuzzed_trace_is_a_behavior_of_the_composite_and_considers_every_step() {
+async fn every_fuzzed_trace_is_a_behavior_that_considers_exactly_the_possible_steps() {
     let mut traces = Vec::new();
     for seed in 1..=1_000 {
         let environment = FuzzedEnvironment::new(seed, 2);
