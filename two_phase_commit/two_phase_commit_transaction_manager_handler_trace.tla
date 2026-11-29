@@ -4,7 +4,9 @@
    its environment, one logged step at a time.  Each trace starts from Init, and
    stutters once it's done.  A step the composite doesn't allow leaves its replay
    stuck, which TLC reports as a deadlock, so if there's none, every trace is a
-   behavior of the composite. *)
+   behavior of the composite.  An environment step can also list the steps its
+   fuzzer considered, and ConsideredEveryStep checks that they include every
+   step it could take. *)
 
 EXTENDS Naturals, Sequences, two_phase_commit_transaction_manager_handler_trace_steps
 
@@ -19,8 +21,6 @@ VARIABLES
 \* TLC rebuilds a substituted constant each time it's used, but evaluates this once
 LOCAL CachedTraces == Traces
 
-LOCAL Entry == CachedTraces[trace][index]
-
 LOCAL traceVars == <<trace, index, HandlerVars, AdapterVars, EnvironmentVars>>
 
 TraceInit ==
@@ -29,13 +29,25 @@ TraceInit ==
     /\ Init
 
 TraceNext ==
-    \/ /\ index \in DOMAIN CachedTraces[trace]
-       /\ EvalStep(Entry)
-       /\ index' = index + 1
-       /\ UNCHANGED trace
-    \/ /\ index = Len(CachedTraces[trace]) + 1
-       /\ UNCHANGED traceVars
+    LET currentTrace == CachedTraces[trace]
+    IN  \/ /\ index \in DOMAIN currentTrace
+           /\ EvalStep(currentTrace[index])
+           /\ index' = index + 1
+           /\ UNCHANGED trace
+        \/ /\ index = Len(currentTrace) + 1
+           /\ UNCHANGED traceVars
 
 TraceSpec == TraceInit /\ [][TraceNext]_traceVars
+
+ConsideredEveryStep ==
+    LET currentTrace == CachedTraces[trace]
+        currentEntry == currentTrace[index]
+        \* Steps the composite could take without the handler that the fuzzer didn't consider
+        StepsNotConsidered ==
+            /\ Next
+            /\ UNCHANGED HandlerVars
+            /\ \A i \in DOMAIN currentEntry.considered : ~EvalStep(currentEntry.considered[i])
+    IN  index \in DOMAIN currentTrace /\ "considered" \in DOMAIN currentEntry =>
+            ~ENABLED <<StepsNotConsidered>>_<<HandlerVars, AdapterVars, EnvironmentVars>>
 
 ====

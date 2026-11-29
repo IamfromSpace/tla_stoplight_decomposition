@@ -184,8 +184,6 @@ struct Fuzzer {
 }
 
 impl Fuzzer {
-    // TODO: Have TLC check that no step was missed: Next isn't ENABLED once the considered steps
-    // are ruled out.
     fn step(&mut self) {
         let considered = self.environment.next();
         let taken = *considered

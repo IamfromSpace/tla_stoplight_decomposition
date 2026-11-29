@@ -290,11 +290,13 @@ CONSTANT
     Unavailable = Unavailable
     Acknowledged = Acknowledged
 
-INVARIANT TypeOK
+INVARIANT
+    TypeOK
+    ConsideredEveryStep
 "#;
 
 #[tokio::test]
-async fn every_fuzzed_trace_is_a_behavior_of_the_composite() {
+async fn every_fuzzed_trace_is_a_behavior_of_the_composite_and_considers_every_step() {
     let mut traces = Vec::new();
     for seed in 1..=1_000 {
         let environment = FuzzedEnvironment::new(seed, 2);
@@ -332,7 +334,7 @@ async fn every_fuzzed_trace_is_a_behavior_of_the_composite() {
         .expect("tlc should be on the PATH");
     assert!(
         tlc.status.success(),
-        "TLC couldn't replay every trace, where trace n is seed n:\n{}{}",
+        "TLC rejected the fuzzed traces, where trace n is seed n:\n{}{}",
         String::from_utf8_lossy(&tlc.stdout),
         String::from_utf8_lossy(&tlc.stderr)
     );
