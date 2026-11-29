@@ -4,9 +4,10 @@
    and one outbox, and every message names the Database or TransactionManager
    it comes from or goes to; the composite routes them.  A handler wakes for a
    request or decision in its inbox, so once asked it can prepare any number of
-   times, and it can crash at any time.  Only a prepare waits for the database's
-   reply, and answers it with a vote or a refusal; nothing is done with the
-   others, so the handler stops as soon as it sends them. *)
+   times, and it can crash at any time.  A prepare waits for the database's
+   reply, as does the refusal it writes if the resource conflicts, and answers
+   with a vote or a refusal; nothing is done with the replies to commits and
+   aborts, so the handler stops as soon as it sends them. *)
 
 CONSTANTS
     Handlers,
@@ -93,9 +94,9 @@ Refuse(handler) ==
         /\ reply.sender = Database
         /\ reply.transaction = None
         /\ reply.resource = Conflicting
-    /\ state' = [ state EXCEPT ![handler] = Idle ]
     /\ outbox' = [ outbox EXCEPT ![handler] =
             @ \cup { [ recipient |-> Database, request |-> RefuseReq ] } ]
+    /\ UNCHANGED state
 
 ReportRefusal(handler) ==
     /\ state[handler] = Preparing

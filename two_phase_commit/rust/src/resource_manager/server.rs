@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use axum::routing::put;
 
 use super::handler::{handle_abort, handle_commit, handle_prepare};
-use super::interface::{Environment, NoVote, Unavailable, Vote};
+use super::interface::{Environment, PrepareOutcome, Unavailable};
 
 /// Serves the handlers at /prepared_transactions/{id}. A PUT prepares, answering 200 for a vote to
 /// prepare, 409 for a refusal, 410 if aborted, or 503 to ask again. A DELETE aborts and a PUT to
@@ -29,10 +29,10 @@ async fn prepare<E: Environment + Send + 'static>(
     Path(transaction_id): Path<String>,
 ) -> StatusCode {
     match handle_prepare(&*environment, &transaction_id).await {
-        Ok(Vote::Prepared) => StatusCode::OK,
-        Ok(Vote::Refused) => StatusCode::CONFLICT,
-        Err(NoVote::Aborted) => StatusCode::GONE,
-        Err(NoVote::Unavailable) => StatusCode::SERVICE_UNAVAILABLE,
+        Ok(PrepareOutcome::Prepared) => StatusCode::OK,
+        Ok(PrepareOutcome::Refused) => StatusCode::CONFLICT,
+        Ok(PrepareOutcome::AlreadyAborted) => StatusCode::GONE,
+        Err(Unavailable) => StatusCode::SERVICE_UNAVAILABLE,
     }
 }
 

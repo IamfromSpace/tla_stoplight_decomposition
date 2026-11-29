@@ -43,19 +43,13 @@ pub trait Database: Sync {
     ) -> impl Future<Output = Result<ReadBack, Unavailable>> + Send;
 }
 
+/// A prepare's answer: a vote, or that the transaction's already aborted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Vote {
+pub enum PrepareOutcome {
     Prepared,
     Refused,
-}
-
-/// Why a prepare didn't vote.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoVote {
-    /// The transaction was aborted without being refused, so it may or may not have been prepared.
-    Aborted,
-    /// Asking again may get a vote.
-    Unavailable,
+    /// Aborted without being refused, so it may or may not have been prepared.
+    AlreadyAborted,
 }
 
 /// A step of two_phase_commit_resource_manager_handlers.tla, by one handler.
