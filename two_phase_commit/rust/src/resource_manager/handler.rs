@@ -1,8 +1,11 @@
 use super::interface::{
-    Environment, HandlerStep, ReadBack, ResourceState, TransactionState, Unavailable, Vote,
+    Environment, HandlerStep, NoVote, ReadBack, ResourceState, TransactionState, Unavailable, Vote,
 };
 
-pub async fn handle_prepare(environment: &impl Environment, transaction_id: &str) -> Option<Vote> {
+pub async fn handle_prepare(
+    environment: &impl Environment,
+    transaction_id: &str,
+) -> Result<Vote, NoVote> {
     environment.record(HandlerStep::Prepare);
     match environment.prepare(transaction_id).await {
         Ok(ReadBack {
@@ -10,7 +13,7 @@ pub async fn handle_prepare(environment: &impl Environment, transaction_id: &str
             ..
         }) => {
             environment.record(HandlerStep::Vote);
-            Some(Vote::Prepared)
+            Ok(Vote::Prepared)
         }
         Ok(ReadBack {
             transaction: None,
@@ -18,18 +21,25 @@ pub async fn handle_prepare(environment: &impl Environment, transaction_id: &str
         }) => {
             environment.record(HandlerStep::Refuse);
             let _ = environment.refuse(transaction_id).await;
-            None
+            Err(NoVote::Unavailable)
         }
         Ok(ReadBack {
             transaction: Some(TransactionState::Refused),
             ..
         }) => {
             environment.record(HandlerStep::ReportRefusal);
-            Some(Vote::Refused)
+            Ok(Vote::Refused)
+        }
+        Ok(ReadBack {
+            transaction: Some(TransactionState::Fail),
+            ..
+        }) => {
+            environment.record(HandlerStep::Crash);
+            Err(NoVote::Aborted)
         }
         _ => {
             environment.record(HandlerStep::Crash);
-            None
+            Err(NoVote::Unavailable)
         }
     }
 }
@@ -58,7 +68,7 @@ mod tests {
 
     use super::{handle_abort, handle_commit, handle_prepare};
     use crate::resource_manager::interface::{
-        Database, Environment, HandlerLog, HandlerStep as Step, ReadBack, ResourceState,
+        Database, Environment, HandlerLog, HandlerStep as Step, NoVote, ReadBack, ResourceState,
         TransactionState, Unavailable, Vote,
     };
 
@@ -114,10 +124,7 @@ mod tests {
             transaction: Some(TransactionState::InProgress),
             resource: ResourceState::Locked,
         }));
-        assert_eq!(
-            handle_prepare(&environment, "t").await,
-            Some(Vote::Prepared)
-        );
+        assert_eq!(handle_prepare(&environment, "t").await, Ok(Vote::Prepared));
         assert_eq!(*environment.requests.lock().unwrap(), ["prepare"]);
         assert_eq!(
             *environment.steps.lock().unwrap(),
@@ -131,7 +138,10 @@ mod tests {
             transaction: None,
             resource: ResourceState::Conflicting,
         }));
-        assert_eq!(handle_prepare(&environment, "t").await, None);
+        assert_eq!(
+            handle_prepare(&environment, "t").await,
+            Err(NoVote::Unavailable)
+        );
         assert_eq!(*environment.requests.lock().unwrap(), ["prepare", "refuse"]);
         assert_eq!(
             *environment.steps.lock().unwrap(),
@@ -145,7 +155,7 @@ mod tests {
             transaction: Some(TransactionState::Refused),
             resource: ResourceState::Compatible,
         }));
-        assert_eq!(handle_prepare(&environment, "t").await, Some(Vote::Refused));
+        assert_eq!(handle_prepare(&environment, "t").await, Ok(Vote::Refused));
         assert_eq!(*environment.requests.lock().unwrap(), ["prepare"]);
         assert_eq!(
             *environment.steps.lock().unwrap(),
@@ -159,10 +169,7 @@ mod tests {
             transaction: Some(TransactionState::Success),
             resource: ResourceState::Compatible,
         }));
-        assert_eq!(
-            handle_prepare(&environment, "t").await,
-            Some(Vote::Prepared)
-        );
+        assert_eq!(handle_prepare(&environment, "t").await, Ok(Vote::Prepared));
         assert_eq!(*environment.requests.lock().unwrap(), ["prepare"]);
         assert_eq!(
             *environment.steps.lock().unwrap(),
@@ -176,7 +183,10 @@ mod tests {
             transaction: Some(TransactionState::Fail),
             resource: ResourceState::Compatible,
         }));
-        assert_eq!(handle_prepare(&environment, "t").await, None);
+        assert_eq!(
+            handle_prepare(&environment, "t").await,
+            Err(NoVote::Aborted)
+        );
         assert_eq!(*environment.requests.lock().unwrap(), ["prepare"]);
         assert_eq!(
             *environment.steps.lock().unwrap(),
@@ -187,7 +197,10 @@ mod tests {
     #[tokio::test]
     async fn stops_preparing_without_the_database() {
         let environment = TestEnvironment::new(Err(Unavailable));
-        assert_eq!(handle_prepare(&environment, "t").await, None);
+        assert_eq!(
+            handle_prepare(&environment, "t").await,
+            Err(NoVote::Unavailable)
+        );
         assert_eq!(
             *environment.steps.lock().unwrap(),
             [Step::Prepare, Step::Crash]

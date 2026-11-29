@@ -49,6 +49,15 @@ pub enum Vote {
     Refused,
 }
 
+/// Why a prepare didn't vote.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoVote {
+    /// The transaction was aborted without being refused, so it may or may not have been prepared.
+    Aborted,
+    /// Asking again may get a vote.
+    Unavailable,
+}
+
 /// A step of two_phase_commit_resource_manager_handlers.tla, by one handler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HandlerStep {
