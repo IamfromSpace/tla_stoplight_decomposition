@@ -6,7 +6,7 @@ pub async fn handle_prepare(environment: &impl Environment, transaction_id: &str
     environment.record(HandlerStep::Prepare);
     match environment.prepare(transaction_id).await {
         Ok(ReadBack {
-            transaction: Some(TransactionState::InProgress),
+            transaction: Some(TransactionState::InProgress | TransactionState::Success),
             ..
         }) => {
             environment.record(HandlerStep::Vote);
@@ -154,19 +154,34 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn stops_once_the_transaction_is_decided() {
-        for decided in [TransactionState::Success, TransactionState::Fail] {
-            let environment = TestEnvironment::new(Ok(ReadBack {
-                transaction: Some(decided),
-                resource: ResourceState::Compatible,
-            }));
-            assert_eq!(handle_prepare(&environment, "t").await, None);
-            assert_eq!(*environment.requests.lock().unwrap(), ["prepare"]);
-            assert_eq!(
-                *environment.steps.lock().unwrap(),
-                [Step::Prepare, Step::Crash]
-            );
-        }
+    async fn votes_prepared_again_once_the_transaction_is_committed() {
+        let environment = TestEnvironment::new(Ok(ReadBack {
+            transaction: Some(TransactionState::Success),
+            resource: ResourceState::Compatible,
+        }));
+        assert_eq!(
+            handle_prepare(&environment, "t").await,
+            Some(Vote::Prepared)
+        );
+        assert_eq!(*environment.requests.lock().unwrap(), ["prepare"]);
+        assert_eq!(
+            *environment.steps.lock().unwrap(),
+            [Step::Prepare, Step::Vote]
+        );
+    }
+
+    #[tokio::test]
+    async fn stops_once_the_transaction_is_aborted() {
+        let environment = TestEnvironment::new(Ok(ReadBack {
+            transaction: Some(TransactionState::Fail),
+            resource: ResourceState::Compatible,
+        }));
+        assert_eq!(handle_prepare(&environment, "t").await, None);
+        assert_eq!(*environment.requests.lock().unwrap(), ["prepare"]);
+        assert_eq!(
+            *environment.steps.lock().unwrap(),
+            [Step::Prepare, Step::Crash]
+        );
     }
 
     #[tokio::test]

@@ -28,6 +28,7 @@ CONSTANTS
     \* Database replies
     None,
     InProgress,
+    Success,
     Refused,
     Conflicting,
 
@@ -76,11 +77,12 @@ Abort(handler) ==
             @ \cup { [ recipient |-> Database, request |-> AbortReq ] } ]
     /\ UNCHANGED state
 
+\* A committed transaction was prepared, so it still gets a vote.
 Vote(handler) ==
     /\ state[handler] = Preparing
     /\ \E reply \in inbox[handler] :
         /\ reply.sender = Database
-        /\ reply.transaction = InProgress
+        /\ reply.transaction \in { InProgress, Success }
     /\ state' = [ state EXCEPT ![handler] = Idle ]
     /\ outbox' = [ outbox EXCEPT ![handler] =
             @ \cup { [ recipient |-> TransactionManager, message |-> PreparedMsg ] } ]
@@ -105,7 +107,7 @@ ReportRefusal(handler) ==
             @ \cup { [ recipient |-> TransactionManager, message |-> RefusedMsg ] } ]
 
 \* Crash also covers a prepare whose reply shows the transaction is already
-\* decided: there's nothing left to do, so the handler just stops.
+\* aborted: there's nothing left to do, so the handler just stops.
 Crash(handler) ==
     /\ state[handler] # Idle
     /\ state' = [ state EXCEPT ![handler] = Idle ]
