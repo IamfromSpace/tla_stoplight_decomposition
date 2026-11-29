@@ -42,3 +42,28 @@ pub trait Database: Sync {
         transaction_id: &str,
     ) -> impl Future<Output = Result<ReadBack, Unavailable>> + Send;
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Vote {
+    Prepared,
+    Refused,
+}
+
+/// A step of two_phase_commit_resource_manager_handlers.tla, by one handler.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HandlerStep {
+    Prepare,
+    Commit,
+    Abort,
+    Vote,
+    Refuse,
+    ReportRefusal,
+    Crash,
+}
+
+pub trait HandlerLog: Sync {
+    /// Hears of each step as the handler takes it, so a step comes just before anything it sends.
+    fn record(&self, step: HandlerStep);
+}
+
+pub trait Environment: Database + HandlerLog {}
