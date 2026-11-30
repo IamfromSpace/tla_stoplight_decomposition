@@ -113,8 +113,7 @@ ImplementsAbstractTM == TMAbstract!Spec
 
 HandlerEnvironment == INSTANCE two_phase_commit_transaction_manager_handler_environment WITH
     inbox <- TM!HandlerInbox[TM!SomeHandler],
-    outbox <- handler_outbox[TM!SomeHandler],
-    decision <- Decision
+    outbox <- handler_outbox[TM!SomeHandler]
 
 ClosedSpecRefinesHandlerEnvironment == HandlerEnvironment!Spec
 

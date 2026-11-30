@@ -79,13 +79,7 @@ LOCAL EvalEnvironmentStep(step) ==
                 /\ Environment!Vote(ParseResourceManager(step.rm))
                 /\ [ sender |-> ParseResourceManager(step.rm),
                      message |-> ParseVote(step.vote) ] \in inbox'
-         [] step.environment = "Decide" ->
-                /\ Environment!Decide
-                /\ decision' = ParseDecision(step.decision)
-                /\ UNCHANGED inbox
-         [] step.environment = "Reply" ->
-                /\ Environment!Reply
-                /\ decision' = ParseDecision(step.decision)
+         [] step.environment = "Reply" -> Environment!Reply(ParseDecision(step.decision))
 
 EvalStep(step) ==
     \/ EvalHandlerStep(step) /\ UNCHANGED <<AdapterVars, EnvironmentVars>>

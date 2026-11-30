@@ -113,10 +113,6 @@ fn step_fields(step: &Step) -> String {
             r#"environment |-> "Vote", rm |-> {rm}, vote |-> {}"#,
             vote.to_tla()
         ),
-        Step::Decide(decision) => format!(
-            r#"environment |-> "Decide", decision |-> {}"#,
-            decision.to_tla()
-        ),
         Step::Reply(decision) => format!(
             r#"environment |-> "Reply", decision |-> {}"#,
             decision.to_tla()
@@ -222,10 +218,6 @@ fn writes_steps_as_the_trace_spec_parses_them() {
             r#"[ environment |-> "Vote", rm |-> 1, vote |-> "Prepared" ]"#,
         ),
         (
-            Step::Decide(Decision::Committed),
-            r#"[ environment |-> "Decide", decision |-> "Committed" ]"#,
-        ),
-        (
             Step::Reply(Some(Decision::Aborted)),
             r#"[ environment |-> "Reply", decision |-> "Aborted" ]"#,
         ),
@@ -242,11 +234,11 @@ fn writes_steps_as_the_trace_spec_parses_them() {
 fn writes_an_environment_entry_as_the_step_taken_with_those_considered() {
     let entry = TraceEntry::Environment {
         taken: Step::Reply(None),
-        considered: vec![Step::Decide(Decision::Aborted), Step::Reply(None)],
+        considered: vec![Step::Reply(None), Step::Reply(Some(Decision::Aborted))],
     };
     assert_eq!(
         entry.to_tla(),
-        r#"[ environment |-> "Reply", decision |-> "None", considered |-> << [ environment |-> "Decide", decision |-> "Aborted" ], [ environment |-> "Reply", decision |-> "None" ] >> ]"#
+        r#"[ environment |-> "Reply", decision |-> "None", considered |-> << [ environment |-> "Reply", decision |-> "None" ], [ environment |-> "Reply", decision |-> "Aborted" ] >> ]"#
     );
 }
 

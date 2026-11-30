@@ -45,7 +45,6 @@ Examples ==
 
        \* A read that fails
        << [ handler |-> "Start" ],
-          [ environment |-> "Decide", decision |-> "Aborted" ],
           [ environment |-> "Reply", decision |-> "Aborted" ],
           [ environment |-> "Vote", rm |-> 1, vote |-> "Refused" ],
           [ environment |-> "Pair",
@@ -104,7 +103,6 @@ Examples ==
             request |-> [ kind |-> "Prepare", rm |-> 1 ],
             outcome |-> [ kind |-> "Unavailable" ] ],
           [ handler |-> "Timeout" ],
-          [ environment |-> "Decide", decision |-> "Committed" ],
           [ environment |-> "Pair",
             request |-> [ kind |-> "WriteDecision", decision |-> "Aborted" ],
             outcome |-> [ kind |-> "Unavailable" ] ] >>

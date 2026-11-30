@@ -41,7 +41,6 @@ pub(super) enum Outcome {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Step {
     Vote(usize, Vote),
-    Decide(Decision),
     Reply(Option<Decision>),
     Pair(Request, Outcome),
 }
@@ -50,7 +49,6 @@ struct HandlerEnvironment {
     resource_managers: usize,
     inbox: Vec<Message>,
     outbox: Vec<Request>,
-    decision: Option<Decision>,
     outcomes: BTreeMap<Request, Outcome>,
 }
 
@@ -60,7 +58,6 @@ impl HandlerEnvironment {
             resource_managers,
             inbox: Vec::new(),
             outbox: Vec::new(),
-            decision: None,
             outcomes: BTreeMap::new(),
         }
     }
@@ -82,13 +79,20 @@ impl HandlerEnvironment {
         }
     }
 
-    fn decide(&self) -> Vec<Decision> {
+    fn shown_decision(&self) -> Option<Decision> {
+        self.inbox.iter().find_map(|message| match *message {
+            Message::Reply(decision) => decision,
+            _ => None,
+        })
+    }
+
+    fn possible_decisions(&self) -> Vec<Option<Decision>> {
         let all_prepared =
             (0..self.resource_managers).all(|rm| self.voted(rm) == Some(Vote::Prepared));
-        match self.decision {
-            Some(_) => vec![],
-            None if all_prepared => vec![Decision::Aborted, Decision::Committed],
-            None => vec![Decision::Aborted],
+        match self.shown_decision() {
+            Some(decision) => vec![Some(decision)],
+            None if all_prepared => vec![None, Some(Decision::Aborted), Some(Decision::Committed)],
+            None => vec![None, Some(Decision::Aborted)],
         }
     }
 
@@ -97,14 +101,14 @@ impl HandlerEnvironment {
             .outbox
             .iter()
             .any(|request| matches!(request, Request::ReadDecision | Request::WriteDecision(_)));
-        let mut steps = Vec::new();
         if asked_database {
-            steps.push(Step::Reply(self.decision));
-            for decision in self.decide() {
-                steps.push(Step::Reply(Some(decision)));
-            }
+            self.possible_decisions()
+                .into_iter()
+                .map(Step::Reply)
+                .collect()
+        } else {
+            vec![]
         }
-        steps
     }
 
     fn pair(&self) -> Vec<Step> {
@@ -137,7 +141,6 @@ impl HandlerEnvironment {
         for rm in 0..self.resource_managers {
             steps.extend(self.vote(rm));
         }
-        steps.extend(self.decide().into_iter().map(Step::Decide));
         steps.extend(self.reply());
         steps.extend(self.pair());
         steps
@@ -146,11 +149,7 @@ impl HandlerEnvironment {
     fn take(&mut self, step: Step) {
         match step {
             Step::Vote(rm, vote) => insert(&mut self.inbox, Message::Vote(rm, vote)),
-            Step::Decide(decision) => self.decision = Some(decision),
-            Step::Reply(decision) => {
-                self.decision = decision;
-                insert(&mut self.inbox, Message::Reply(decision));
-            }
+            Step::Reply(decision) => insert(&mut self.inbox, Message::Reply(decision)),
             Step::Pair(request, outcome) => {
                 self.outcomes.insert(request, outcome);
             }
@@ -239,7 +238,7 @@ impl FuzzedEnvironment {
     }
 
     fn decision(&self) -> Option<Decision> {
-        self.fuzzer.lock().unwrap().environment.decision
+        self.fuzzer.lock().unwrap().environment.shown_decision()
     }
 
     pub(super) fn trace(&self) -> Vec<TraceEntry> {
@@ -317,7 +316,6 @@ fn next_follows_the_specification() {
             Step::Vote(0, Vote::Refused),
             Step::Vote(1, Vote::Prepared),
             Step::Vote(1, Vote::Refused),
-            Step::Decide(Decision::Aborted),
         ]
     );
 
@@ -328,8 +326,6 @@ fn next_follows_the_specification() {
     assert_eq!(
         environment.next(),
         [
-            Step::Decide(Decision::Aborted),
-            Step::Decide(Decision::Committed),
             Step::Reply(None),
             Step::Reply(Some(Decision::Aborted)),
             Step::Reply(Some(Decision::Committed)),
@@ -457,7 +453,6 @@ async fn traces_the_steps_considered_with_the_one_taken() {
             Step::Vote(0, Vote::Refused),
             Step::Vote(1, Vote::Prepared),
             Step::Vote(1, Vote::Refused),
-            Step::Decide(Decision::Aborted),
             Step::Reply(None),
             Step::Reply(Some(Decision::Aborted)),
             Step::Pair(Request::ReadDecision, Outcome::Unavailable),

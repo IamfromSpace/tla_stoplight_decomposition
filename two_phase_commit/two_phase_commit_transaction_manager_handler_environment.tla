@@ -1,9 +1,10 @@
 ---- MODULE two_phase_commit_transaction_manager_handler_environment ----
 
 (* The environment of a single handler: the database, the other handlers, and
-   the transaction manager's environment.  inbox and outbox are the handler's.
-   All that matters of the database is its decision, since every request reads
-   it back.  That's hidden, and the other handlers only show through it. *)
+   the transaction manager's environment.  inbox and outbox are the handler's,
+   and all this depends on: the database's decision only shows in its replies,
+   since every request reads it back, and the other handlers only show through
+   it. *)
 
 CONSTANTS
     ResourceManagers,
@@ -25,16 +26,12 @@ CONSTANTS
 
 VARIABLES
     inbox,
-    outbox,
+    outbox
 
-    \* The database's
-    decision
-
-LOCAL vars == <<inbox, decision>>
+LOCAL vars == <<inbox>>
 
 Init ==
-    /\ inbox = {}
-    /\ decision = Undecided
+    inbox = {}
 
 \* Each resource manager votes at most once, yes or no, at any time, since
 \* another handler can always have asked it to prepare.
@@ -42,32 +39,35 @@ Vote(rm) ==
     /\ \A vote \in { PreparedMsg, RefusedMsg } : [ sender |-> rm, message |-> vote ] \notin inbox
     /\ \E vote \in { PreparedMsg, RefusedMsg } :
         inbox' = inbox \cup { [ sender |-> rm, message |-> vote ] }
-    /\ UNCHANGED decision
 
-\* Some handler's write lands: an abort at any time, or a commit once every
-\* resource manager has voted yes, since another handler can always hear them
-\* all.
-Decide ==
-    /\ decision = Undecided
-    /\ \/ decision' = Aborted
-       \/ /\ \A rm \in ResourceManagers : [ sender |-> rm, message |-> PreparedMsg ] \in inbox
-          /\ decision' = Committed
+LOCAL ShownDecisions ==
+    UNION { { row.decision : row \in reply.rows } : reply \in { m \in inbox : m.sender = Database } }
+
+\* Once a reply shows a decision, every reply does.  Until then, some handler's
+\* write can land at any time: an abort, or a commit once every resource manager
+\* has voted yes, since another handler can always hear them all.
+LOCAL PossibleDecisions ==
+    IF ShownDecisions # {}
+    THEN ShownDecisions
+    ELSE { Undecided, Aborted } \cup
+        IF \A rm \in ResourceManagers : [ sender |-> rm, message |-> PreparedMsg ] \in inbox
+        THEN { Committed }
+        ELSE {}
 
 \* The database answers one of this handler's requests with the decision's row,
-\* if there is one, perhaps as a write lands.
-Reply ==
+\* if there is one.
+Reply(decision) ==
     /\ \E m \in outbox : m.recipient = Database
-    /\ Decide \/ UNCHANGED decision
+    /\ decision \in PossibleDecisions
     /\ inbox' = inbox \cup
         { [ sender |-> Database,
-            rows |-> IF decision' = Undecided
+            rows |-> IF decision = Undecided
                      THEN {}
-                     ELSE { [ txn_id |-> Txn, decision |-> decision' ] } ] }
+                     ELSE { [ txn_id |-> Txn, decision |-> decision ] } ] }
 
 Next ==
     \/ \E rm \in ResourceManagers : Vote(rm)
-    \/ Decide /\ UNCHANGED inbox
-    \/ Reply
+    \/ \E decision \in { Undecided, Committed, Aborted } : Reply(decision)
 
 Spec == Init /\ [][Next]_vars
 

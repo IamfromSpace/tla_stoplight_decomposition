@@ -54,8 +54,7 @@ VARIABLES
     adapter_outcomes,
 
     \* Environment vars
-    inbox,
-    decision
+    inbox
 
 Adapter == INSTANCE two_phase_commit_transaction_manager_handler_environment_sync_adapter WITH
     outbox <- handler_outbox[Handler],
@@ -73,7 +72,7 @@ Environment == INSTANCE two_phase_commit_transaction_manager_handler_environment
 
 HandlerVars == <<handler_state, handler_prepared, handler_outbox>>
 AdapterVars == <<adapter_outcomes>>
-EnvironmentVars == <<inbox, decision>>
+EnvironmentVars == <<inbox>>
 
 LOCAL vars == <<HandlerVars, AdapterVars, EnvironmentVars>>
 
