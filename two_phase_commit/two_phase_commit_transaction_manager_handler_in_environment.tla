@@ -93,4 +93,13 @@ Next ==
 
 Spec == Init /\ [][Next]_vars
 
+AsynchronousHandlerGroup == INSTANCE two_phase_commit_transaction_manager_handlers WITH
+    Handlers <- { Handler },
+    state <- handler_state,
+    prepared <- handler_prepared,
+    inbox <- [ handler \in { Handler } |-> inbox ],
+    outbox <- handler_outbox
+
+ImplementsAsynchronousHandler == AsynchronousHandlerGroup!Spec
+
 ====
