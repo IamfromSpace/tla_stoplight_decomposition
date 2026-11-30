@@ -14,3 +14,4 @@ tokio-rusqlite = "0.10.0"
 [dev-dependencies]
 rand = { version = "0.10.4", default-features = false, features = ["alloc", "std_rng"] }
 tempfile = { version = "3.27.0", default-features = false }
+ureq = { version = "3.5.2", default-features = false }
