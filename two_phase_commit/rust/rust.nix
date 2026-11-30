@@ -20,7 +20,7 @@
           fs.unions [
             ./Cargo.toml
             ./Cargo.lock
-            (fs.fileFilter (x: x.hasExt "rs") ./src)
+            (fs.fileFilter (x: x.hasExt "rs" || x.hasExt "sql") ./src)
             ../two_phase_commit_transaction_manager_handler_trace.tla
             ../two_phase_commit_transaction_manager_handler_trace_steps.tla
             ../two_phase_commit_transaction_manager_handler_in_environment.tla
