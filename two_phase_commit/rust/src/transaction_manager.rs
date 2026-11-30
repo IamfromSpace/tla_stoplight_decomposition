@@ -5,4 +5,5 @@ mod handler_environment;
 mod handler_trace;
 pub mod http;
 pub mod interface;
+pub mod server;
 pub mod sqlite;
