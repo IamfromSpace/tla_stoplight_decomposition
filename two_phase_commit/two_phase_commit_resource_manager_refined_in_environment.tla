@@ -105,9 +105,7 @@ LOCAL SomeHandler == CHOOSE handler \in Handlers : TRUE
 
 HandlerEnvironment == INSTANCE two_phase_commit_resource_manager_handler_environment WITH
     inbox <- RM!HandlerInbox[SomeHandler],
-    outbox <- handler_outbox[SomeHandler],
-    transaction <- db_transaction,
-    resource <- db_resource
+    outbox <- handler_outbox[SomeHandler]
 
 ClosedSpecRefinesHandlerEnvironment == HandlerEnvironment!Spec
 
