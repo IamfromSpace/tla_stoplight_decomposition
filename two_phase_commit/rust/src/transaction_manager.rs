@@ -3,5 +3,6 @@ pub mod handler;
 mod handler_environment;
 #[cfg(test)]
 mod handler_trace;
+pub mod http;
 pub mod interface;
 pub mod sqlite;
