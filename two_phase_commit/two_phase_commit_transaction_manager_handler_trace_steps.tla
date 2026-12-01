@@ -81,9 +81,16 @@ LOCAL EvalEnvironmentStep(step) ==
                      message |-> ParseVote(step.vote) ] \in inbox'
          [] step.environment = "Reply" -> Environment!Reply(ParseDecision(step.decision))
 
+LOCAL EvalObservation(step) ==
+    /\ "observed" \in DOMAIN step
+    /\ step.observed = "Pair"
+    /\ ParseRequest(step.request) \in DOMAIN adapter_outcomes
+    /\ adapter_outcomes[ParseRequest(step.request)] = ParseOutcome(step.outcome)
+
 EvalStep(step) ==
     \/ EvalHandlerStep(step) /\ UNCHANGED <<AdapterVars, EnvironmentVars>>
     \/ EvalAdapterStep(step) /\ UNCHANGED <<HandlerVars, EnvironmentVars>>
     \/ EvalEnvironmentStep(step) /\ UNCHANGED <<HandlerVars, AdapterVars>>
+    \/ EvalObservation(step) /\ UNCHANGED <<HandlerVars, AdapterVars, EnvironmentVars>>
 
 ====

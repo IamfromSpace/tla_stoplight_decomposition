@@ -6,7 +6,8 @@
    stuck, which TLC reports as a deadlock, so if there's none, every trace is a
    behavior of the composite.  An environment step can also list the steps its
    fuzzer considered, which ConsideredEveryStep and ConsideredOnlyPossibleSteps
-   check are exactly the steps it could take. *)
+   check are exactly the steps it could take.  What the handler observes only
+   repeats pairs the fuzzer took, so it replays as a stutter that must agree. *)
 
 EXTENDS Naturals, Sequences, two_phase_commit_transaction_manager_handler_trace_steps
 
