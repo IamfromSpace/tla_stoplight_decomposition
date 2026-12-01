@@ -9,6 +9,9 @@ use two_phase_commit::resource_manager::interface::{
 };
 use two_phase_commit::resource_manager::server::router;
 use two_phase_commit::resource_manager::sqlite::SqliteDatabase;
+use two_phase_commit::transaction_manager;
+use two_phase_commit::transaction_manager::http::HttpResourceManager;
+use two_phase_commit::transaction_manager::interface::Decision;
 
 /// The one resource every resource manager changes, as the transaction manager doesn't say which.
 const RESOURCE_ID: &str = "4282a3df-a593-4ec8-80af-edb829659526";
@@ -31,6 +34,20 @@ enum Command {
         /// once listening.
         #[arg(long)]
         listen: SocketAddr,
+    },
+    /// Serves a transaction manager, as one of any number of replicas sharing its database.
+    TransactionManager {
+        /// A database file made by bootstrap transaction-manager.
+        #[arg(long)]
+        database: String,
+        /// Where to listen, such as 127.0.0.1:0 for any free port. The address taken is printed
+        /// once listening.
+        #[arg(long)]
+        listen: SocketAddr,
+        /// A resource manager every transaction includes, by the address it listens on. Repeat
+        /// for each.
+        #[arg(long = "resource-manager", value_name = "ADDRESS", required = true)]
+        resource_managers: Vec<SocketAddr>,
     },
 }
 
@@ -68,6 +85,40 @@ impl HandlerLog for ResourceManagerEnvironment {
 
 impl Environment for ResourceManagerEnvironment {}
 
+struct TransactionManagerEnvironment {
+    database: transaction_manager::sqlite::SqliteDatabase,
+    resource_managers: Vec<HttpResourceManager>,
+}
+
+impl transaction_manager::interface::Database for TransactionManagerEnvironment {
+    async fn read_decision(
+        &self,
+        transaction_id: &str,
+    ) -> Result<Option<Decision>, transaction_manager::interface::Unavailable> {
+        self.database.read_decision(transaction_id).await
+    }
+
+    async fn write_decision(
+        &self,
+        transaction_id: &str,
+        decision: Decision,
+    ) -> Result<Decision, transaction_manager::interface::Unavailable> {
+        self.database.write_decision(transaction_id, decision).await
+    }
+}
+
+impl transaction_manager::interface::HandlerLog for TransactionManagerEnvironment {
+    fn record(&self, _: transaction_manager::interface::HandlerStep) {}
+}
+
+impl transaction_manager::interface::Environment for TransactionManagerEnvironment {
+    type ResourceManager = HttpResourceManager;
+
+    fn resource_managers(&self) -> &[HttpResourceManager] {
+        &self.resource_managers
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     match Command::parse() {
@@ -87,6 +138,23 @@ async fn main() -> Result<(), Box<dyn Error>> {
             println!("{}", listener.local_addr()?);
             let environment = Arc::new(ResourceManagerEnvironment { database });
             axum::serve(listener, router(environment)).await?;
+        }
+        Command::TransactionManager {
+            database,
+            listen,
+            resource_managers,
+        } => {
+            let database = transaction_manager::sqlite::SqliteDatabase::open(&database).await?;
+            let listener = TcpListener::bind(listen).await?;
+            println!("{}", listener.local_addr()?);
+            let environment = Arc::new(TransactionManagerEnvironment {
+                database,
+                resource_managers: resource_managers
+                    .into_iter()
+                    .map(HttpResourceManager::new)
+                    .collect(),
+            });
+            axum::serve(listener, transaction_manager::server::router(environment)).await?;
         }
     }
     Ok(())
