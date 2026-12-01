@@ -6,7 +6,7 @@ use std::process::Command;
 
 use super::handler::handle;
 use super::handler_environment::{FuzzedEnvironment, Message, Outcome, Request, Step, TraceEntry};
-use super::interface::{Decision, HandlerStep, Vote};
+use super::interface::{Decision, HandlerStep, Observation, Unavailable, Vote};
 
 trait ToTla {
     fn to_tla(&self) -> String;
@@ -107,6 +107,43 @@ impl ToTla for HandlerStep {
     }
 }
 
+impl ToTla for Observation {
+    fn to_tla(&self) -> String {
+        let (request, outcome) = match *self {
+            Observation::ReadDecision(read) => (
+                Request::ReadDecision,
+                read.map_or(Outcome::Unavailable, |decision| {
+                    Outcome::Received(Message::Reply(decision))
+                }),
+            ),
+            Observation::WriteDecision(proposal, written) => (
+                Request::WriteDecision(proposal),
+                written.map_or(Outcome::Unavailable, |decision| {
+                    Outcome::Received(Message::Reply(Some(decision)))
+                }),
+            ),
+            Observation::Prepare(rm, vote) => (
+                Request::Prepare(rm),
+                vote.map_or(Outcome::Unavailable, |vote| {
+                    Outcome::Received(Message::Vote(rm, vote))
+                }),
+            ),
+            Observation::Inform(rm, decision, informed) => (
+                match decision {
+                    Decision::Committed => Request::Commit(rm),
+                    Decision::Aborted => Request::Abort(rm),
+                },
+                informed.map_or(Outcome::Unavailable, |()| Outcome::Acknowledged),
+            ),
+        };
+        format!(
+            r#"[ observed |-> "Pair", request |-> {}, outcome |-> {} ]"#,
+            request.to_tla(),
+            outcome.to_tla()
+        )
+    }
+}
+
 fn step_fields(step: &Step) -> String {
     match step {
         Step::Vote(rm, vote) => format!(
@@ -143,6 +180,7 @@ impl ToTla for TraceEntry {
                     considered.join(", ")
                 )
             }
+            TraceEntry::Observed(observation) => observation.to_tla(),
         }
     }
 }
@@ -227,6 +265,34 @@ fn writes_steps_as_the_trace_spec_parses_them() {
         ),
     ] {
         assert_eq!(step.to_tla(), tla);
+    }
+}
+
+#[test]
+fn writes_an_observation_as_the_pair_the_handler_saw() {
+    for (observation, tla) in [
+        (
+            Observation::ReadDecision(Ok(None)),
+            r#"[ observed |-> "Pair", request |-> [ kind |-> "ReadDecision" ], outcome |-> [ kind |-> "Received", message |-> [ kind |-> "Reply", decision |-> "None" ] ] ]"#,
+        ),
+        (
+            Observation::WriteDecision(Decision::Committed, Ok(Decision::Aborted)),
+            r#"[ observed |-> "Pair", request |-> [ kind |-> "WriteDecision", decision |-> "Committed" ], outcome |-> [ kind |-> "Received", message |-> [ kind |-> "Reply", decision |-> "Aborted" ] ] ]"#,
+        ),
+        (
+            Observation::Prepare(1, Ok(Vote::Refused)),
+            r#"[ observed |-> "Pair", request |-> [ kind |-> "Prepare", rm |-> 1 ], outcome |-> [ kind |-> "Received", message |-> [ kind |-> "Vote", rm |-> 1, vote |-> "Refused" ] ] ]"#,
+        ),
+        (
+            Observation::Inform(0, Decision::Aborted, Err(Unavailable)),
+            r#"[ observed |-> "Pair", request |-> [ kind |-> "Abort", rm |-> 0 ], outcome |-> [ kind |-> "Unavailable" ] ]"#,
+        ),
+        (
+            Observation::Inform(1, Decision::Committed, Ok(())),
+            r#"[ observed |-> "Pair", request |-> [ kind |-> "Commit", rm |-> 1 ], outcome |-> [ kind |-> "Acknowledged" ] ]"#,
+        ),
+    ] {
+        assert_eq!(observation.to_tla(), tla);
     }
 }
 

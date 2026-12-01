@@ -13,7 +13,8 @@ use tokio::task::yield_now;
 
 use super::handler::handle;
 use super::interface::{
-    Database, Decision, Environment, HandlerLog, HandlerStep, ResourceManager, Unavailable, Vote,
+    Database, Decision, Environment, HandlerLog, HandlerStep, Observation, ResourceManager,
+    Unavailable, Vote,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -174,6 +175,7 @@ const FAILURE_WEIGHT: f64 = 0.125;
 pub(super) enum TraceEntry {
     Handler(HandlerStep),
     Environment { taken: Step, considered: Vec<Step> },
+    Observed(Observation),
 }
 
 struct Fuzzer {
@@ -269,6 +271,11 @@ impl HandlerLog for FuzzedEnvironment {
     fn record(&self, step: HandlerStep) {
         let mut fuzzer = self.fuzzer.lock().unwrap();
         fuzzer.trace.push(TraceEntry::Handler(step));
+    }
+
+    fn observe(&self, observation: Observation) {
+        let mut fuzzer = self.fuzzer.lock().unwrap();
+        fuzzer.trace.push(TraceEntry::Observed(observation));
     }
 }
 
@@ -386,12 +393,13 @@ fn pairs_each_request_once() {
 #[tokio::test]
 async fn traces_both_sides_in_order() {
     use HandlerStep::*;
-    use Taken::{Environment, Handler};
+    use Taken::{Environment, Handler, Observed};
 
     #[derive(Debug, PartialEq)]
     enum Taken {
         Handler(HandlerStep),
         Environment(Step),
+        Observed(Observation),
     }
 
     let undecided = Outcome::Received(Message::Reply(None));
@@ -408,6 +416,7 @@ async fn traces_both_sides_in_order() {
         .map(|entry| match entry {
             TraceEntry::Handler(step) => Handler(step),
             TraceEntry::Environment { taken, .. } => Environment(taken),
+            TraceEntry::Observed(observation) => Observed(observation),
         })
         .collect();
     assert_eq!(
@@ -417,22 +426,31 @@ async fn traces_both_sides_in_order() {
             Environment(Step::Reply(None)),
             Environment(Step::Vote(1, Vote::Prepared)),
             Environment(Step::Pair(Request::ReadDecision, undecided)),
+            Observed(Observation::ReadDecision(Ok(None))),
             Handler(Collect),
             Handler(RequestPrepare(0)),
             Environment(Step::Vote(0, Vote::Prepared)),
             Handler(RequestPrepare(1)),
             Environment(Step::Pair(Request::Prepare(1), prepared(1))),
+            Observed(Observation::Prepare(1, Ok(Vote::Prepared))),
             Handler(ReceivePrepared(1)),
             Environment(Step::Pair(Request::Prepare(0), prepared(0))),
+            Observed(Observation::Prepare(0, Ok(Vote::Prepared))),
             Handler(ReceivePrepared(0)),
             Handler(Commit),
             Environment(Step::Reply(Some(Decision::Committed))),
             Environment(Step::Pair(write, committed)),
+            Observed(Observation::WriteDecision(
+                Decision::Committed,
+                Ok(Decision::Committed)
+            )),
             Handler(Learn(Decision::Committed)),
             Handler(Broadcast(0)),
             Environment(Step::Pair(Request::Commit(0), Outcome::Acknowledged)),
             Handler(Broadcast(1)),
             Environment(Step::Pair(Request::Commit(1), Outcome::Acknowledged)),
+            Observed(Observation::Inform(1, Decision::Committed, Ok(()))),
+            Observed(Observation::Inform(0, Decision::Committed, Ok(()))),
         ]
     );
 }

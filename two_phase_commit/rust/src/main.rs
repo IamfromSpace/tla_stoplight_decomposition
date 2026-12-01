@@ -109,6 +109,8 @@ impl transaction_manager::interface::Database for TransactionManagerEnvironment 
 
 impl transaction_manager::interface::HandlerLog for TransactionManagerEnvironment {
     fn record(&self, _: transaction_manager::interface::HandlerStep) {}
+
+    fn observe(&self, _: transaction_manager::interface::Observation) {}
 }
 
 impl transaction_manager::interface::Environment for TransactionManagerEnvironment {

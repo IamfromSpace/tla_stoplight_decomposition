@@ -54,10 +54,23 @@ pub enum HandlerStep {
     Broadcast(usize),
 }
 
+/// What one of a handler's requests came back with, with resource managers numbered as in
+/// [`Environment::resource_managers`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Observation {
+    ReadDecision(Result<Option<Decision>, Unavailable>),
+    WriteDecision(Decision, Result<Decision, Unavailable>),
+    Prepare(usize, Result<Vote, Unavailable>),
+    Inform(usize, Decision, Result<(), Unavailable>),
+}
+
 pub trait HandlerLog: Sync {
     /// Hears of each step as the handler takes it, so a step that sends a request comes just
     /// before the request does.
     fn record(&self, step: HandlerStep);
+    /// Hears what each request came back with as the handler gets it, before any step it takes
+    /// on it.
+    fn observe(&self, observation: Observation);
 }
 
 pub trait Environment: Database + HandlerLog {

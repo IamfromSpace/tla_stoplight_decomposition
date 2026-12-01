@@ -2,7 +2,9 @@ use std::time::Duration;
 
 use futures_util::stream::{FuturesUnordered, StreamExt};
 
-use super::interface::{Decision, Environment, HandlerStep, ResourceManager, Unavailable, Vote};
+use super::interface::{
+    Decision, Environment, HandlerStep, Observation, ResourceManager, Unavailable, Vote,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -11,7 +13,9 @@ pub async fn handle(
     transaction_id: &str,
 ) -> Result<Decision, Unavailable> {
     environment.record(HandlerStep::Start);
-    let decision = match environment.read_decision(transaction_id).await? {
+    let read = environment.read_decision(transaction_id).await;
+    environment.observe(Observation::ReadDecision(read));
+    let decision = match read? {
         Some(decision) => decision,
         None => {
             environment.record(HandlerStep::Collect);
@@ -21,7 +25,9 @@ pub async fn handle(
                 .enumerate()
                 .map(|(rm, resource_manager)| async move {
                     environment.record(HandlerStep::RequestPrepare(rm));
-                    (rm, resource_manager.prepare(transaction_id, TIMEOUT).await)
+                    let vote = resource_manager.prepare(transaction_id, TIMEOUT).await;
+                    environment.observe(Observation::Prepare(rm, vote));
+                    (rm, vote)
                 })
                 .collect();
             let (step, proposal) = loop {
@@ -35,7 +41,9 @@ pub async fn handle(
                 }
             };
             environment.record(step);
-            environment.write_decision(transaction_id, proposal).await?
+            let written = environment.write_decision(transaction_id, proposal).await;
+            environment.observe(Observation::WriteDecision(proposal, written));
+            written?
         }
     };
     environment.record(HandlerStep::Learn(decision));
@@ -46,10 +54,12 @@ pub async fn handle(
         .enumerate()
         .map(|(rm, resource_manager)| async move {
             environment.record(HandlerStep::Broadcast(rm));
-            match decision {
+            let informed = match decision {
                 Decision::Committed => resource_manager.commit(transaction_id).await,
                 Decision::Aborted => resource_manager.abort(transaction_id).await,
-            }
+            };
+            environment.observe(Observation::Inform(rm, decision, informed));
+            informed
         })
         .collect();
     let mut outcome = Ok(decision);
@@ -72,8 +82,8 @@ mod tests {
     use super::handle;
     use crate::transaction_manager::interface::HandlerStep::*;
     use crate::transaction_manager::interface::{
-        Database, Decision, Environment, HandlerLog, HandlerStep, ResourceManager, Unavailable,
-        Vote,
+        Database, Decision, Environment, HandlerLog, HandlerStep, Observation, ResourceManager,
+        Unavailable, Vote,
     };
 
     struct TestResourceManager {
@@ -164,6 +174,8 @@ mod tests {
         fn record(&self, step: HandlerStep) {
             self.steps.lock().unwrap().push(step);
         }
+
+        fn observe(&self, _: Observation) {}
     }
 
     impl Database for TestEnvironment {
