@@ -85,17 +85,32 @@ impl HandlerLog for ResourceManagerEnvironment {
 
 impl Environment for ResourceManagerEnvironment {}
 
-struct TransactionManagerEnvironment {
+struct TransactionManagerApplication {
     database: transaction_manager::sqlite::SqliteDatabase,
     resource_managers: Vec<HttpResourceManager>,
 }
 
-impl transaction_manager::interface::Database for TransactionManagerEnvironment {
+struct TransactionManagerEnvironment<'a> {
+    application: &'a TransactionManagerApplication,
+}
+
+impl transaction_manager::interface::ApplicationEnvironment for TransactionManagerApplication {
+    type HandlerEnvironment<'a> = TransactionManagerEnvironment<'a>;
+
+    fn handler_environment(&self) -> TransactionManagerEnvironment<'_> {
+        TransactionManagerEnvironment { application: self }
+    }
+}
+
+impl transaction_manager::interface::Database for TransactionManagerEnvironment<'_> {
     async fn read_decision(
         &self,
         transaction_id: &str,
     ) -> Result<Option<Decision>, transaction_manager::interface::Unavailable> {
-        self.database.read_decision(transaction_id).await
+        self.application
+            .database
+            .read_decision(transaction_id)
+            .await
     }
 
     async fn write_decision(
@@ -103,21 +118,24 @@ impl transaction_manager::interface::Database for TransactionManagerEnvironment 
         transaction_id: &str,
         decision: Decision,
     ) -> Result<Decision, transaction_manager::interface::Unavailable> {
-        self.database.write_decision(transaction_id, decision).await
+        self.application
+            .database
+            .write_decision(transaction_id, decision)
+            .await
     }
 }
 
-impl transaction_manager::interface::HandlerLog for TransactionManagerEnvironment {
+impl transaction_manager::interface::HandlerLog for TransactionManagerEnvironment<'_> {
     fn record(&self, _: transaction_manager::interface::HandlerStep) {}
 
     fn observe(&self, _: transaction_manager::interface::Observation) {}
 }
 
-impl transaction_manager::interface::Environment for TransactionManagerEnvironment {
+impl transaction_manager::interface::Environment for TransactionManagerEnvironment<'_> {
     type ResourceManager = HttpResourceManager;
 
     fn resource_managers(&self) -> &[HttpResourceManager] {
-        &self.resource_managers
+        &self.application.resource_managers
     }
 }
 
@@ -149,14 +167,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let database = transaction_manager::sqlite::SqliteDatabase::open(&database).await?;
             let listener = TcpListener::bind(listen).await?;
             println!("{}", listener.local_addr()?);
-            let environment = Arc::new(TransactionManagerEnvironment {
+            let application = Arc::new(TransactionManagerApplication {
                 database,
                 resource_managers: resource_managers
                     .into_iter()
                     .map(HttpResourceManager::new)
                     .collect(),
             });
-            axum::serve(listener, transaction_manager::server::router(environment)).await?;
+            axum::serve(listener, transaction_manager::server::router(application)).await?;
         }
     }
     Ok(())

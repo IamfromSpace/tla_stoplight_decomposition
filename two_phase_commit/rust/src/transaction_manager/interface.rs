@@ -77,3 +77,11 @@ pub trait Environment: Database + HandlerLog {
     type ResourceManager: ResourceManager;
     fn resource_managers(&self) -> &[Self::ResourceManager];
 }
+
+/// Shared by every handler, giving each an environment of its own.
+pub trait ApplicationEnvironment: Sync {
+    type HandlerEnvironment<'a>: Environment + Send
+    where
+        Self: 'a;
+    fn handler_environment(&self) -> Self::HandlerEnvironment<'_>;
+}
