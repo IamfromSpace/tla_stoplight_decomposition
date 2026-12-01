@@ -8,3 +8,4 @@ pub mod interface;
 pub mod server;
 pub mod sqlite;
 mod tla;
+pub mod trace_log;

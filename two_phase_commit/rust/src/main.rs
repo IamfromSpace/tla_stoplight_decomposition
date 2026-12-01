@@ -12,6 +12,7 @@ use two_phase_commit::resource_manager::sqlite::SqliteDatabase;
 use two_phase_commit::transaction_manager;
 use two_phase_commit::transaction_manager::http::HttpResourceManager;
 use two_phase_commit::transaction_manager::interface::Decision;
+use two_phase_commit::transaction_manager::trace_log::HandlerTraceLog;
 
 /// The one resource every resource manager changes, as the transaction manager doesn't say which.
 const RESOURCE_ID: &str = "4282a3df-a593-4ec8-80af-edb829659526";
@@ -92,13 +93,17 @@ struct TransactionManagerApplication {
 
 struct TransactionManagerEnvironment<'a> {
     application: &'a TransactionManagerApplication,
+    log: HandlerTraceLog,
 }
 
 impl transaction_manager::interface::ApplicationEnvironment for TransactionManagerApplication {
     type HandlerEnvironment<'a> = TransactionManagerEnvironment<'a>;
 
     fn handler_environment(&self) -> TransactionManagerEnvironment<'_> {
-        TransactionManagerEnvironment { application: self }
+        TransactionManagerEnvironment {
+            application: self,
+            log: HandlerTraceLog::default(),
+        }
     }
 }
 
@@ -126,9 +131,13 @@ impl transaction_manager::interface::Database for TransactionManagerEnvironment<
 }
 
 impl transaction_manager::interface::HandlerLog for TransactionManagerEnvironment<'_> {
-    fn record(&self, _: transaction_manager::interface::HandlerStep) {}
+    fn record(&self, step: transaction_manager::interface::HandlerStep) {
+        self.log.record(step);
+    }
 
-    fn observe(&self, _: transaction_manager::interface::Observation) {}
+    fn observe(&self, observation: transaction_manager::interface::Observation) {
+        self.log.observe(observation);
+    }
 }
 
 impl transaction_manager::interface::Environment for TransactionManagerEnvironment<'_> {

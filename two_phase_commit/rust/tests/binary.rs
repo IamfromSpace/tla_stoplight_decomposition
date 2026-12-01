@@ -64,7 +64,13 @@ fn start_transaction_manager(
             .arg("--resource-manager")
             .arg(resource_manager.to_string());
     }
-    let mut transaction_manager = KilledOnDrop(command.stdout(Stdio::piped()).spawn().unwrap());
+    let mut transaction_manager = KilledOnDrop(
+        command
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
     let mut address = String::new();
     BufReader::new(transaction_manager.0.stdout.as_mut().unwrap())
         .read_line(&mut address)
