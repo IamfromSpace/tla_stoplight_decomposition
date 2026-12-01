@@ -16,28 +16,7 @@ use super::interface::{
     Database, Decision, Environment, HandlerLog, HandlerStep, Observation, ResourceManager,
     Unavailable, Vote,
 };
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Message {
-    Vote(usize, Vote),
-    Reply(Option<Decision>),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Request {
-    ReadDecision,
-    WriteDecision(Decision),
-    Prepare(usize),
-    Commit(usize),
-    Abort(usize),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Outcome {
-    Received(Message),
-    Unavailable,
-    Acknowledged,
-}
+use super::tla::{Message, Outcome, Request};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Step {
