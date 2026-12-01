@@ -1,4 +1,6 @@
 use std::io::{BufRead, BufReader};
+use std::net::SocketAddr;
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
@@ -14,28 +16,38 @@ impl Drop for KilledOnDrop {
     }
 }
 
-#[test]
-fn serves_a_bootstrapped_resource_manager() {
-    let scratch = tempfile::tempdir().unwrap();
-    let database = scratch.path().join("resource_manager.db");
+fn bootstrap_resource_manager(database: &Path) {
     let bootstrap = Command::new(env!("CARGO_BIN_EXE_two_phase_commit"))
         .args(["bootstrap", "resource-manager", "--database"])
-        .arg(&database)
+        .arg(database)
         .status()
         .unwrap();
     assert!(bootstrap.success());
+}
+
+fn start_resource_manager(database: &Path) -> (KilledOnDrop, SocketAddr) {
     let mut resource_manager = KilledOnDrop(
         Command::new(env!("CARGO_BIN_EXE_two_phase_commit"))
             .args(["resource-manager", "--listen", "127.0.0.1:0", "--database"])
-            .arg(&database)
+            .arg(database)
             .stdout(Stdio::piped())
             .spawn()
             .unwrap(),
     );
-    let mut stdout = BufReader::new(resource_manager.0.stdout.take().unwrap());
     let mut address = String::new();
-    stdout.read_line(&mut address).unwrap();
-    let transactions = format!("http://{}/prepared_transactions", address.trim());
+    BufReader::new(resource_manager.0.stdout.as_mut().unwrap())
+        .read_line(&mut address)
+        .unwrap();
+    (resource_manager, address.trim().parse().unwrap())
+}
+
+#[test]
+fn serves_a_bootstrapped_resource_manager() {
+    let scratch = tempfile::tempdir().unwrap();
+    let database = scratch.path().join("resource_manager.db");
+    bootstrap_resource_manager(&database);
+    let (_resource_manager, address) = start_resource_manager(&database);
+    let transactions = format!("http://{address}/prepared_transactions");
     let prepare = ureq::put(format!("{transactions}/t")).send_empty();
     assert_eq!(prepare.unwrap().status(), 200);
     let commit = ureq::put(format!("{transactions}/t/commit")).send_empty();
@@ -48,24 +60,9 @@ fn serves_a_bootstrapped_resource_manager() {
 async fn answers_the_transaction_managers_client() {
     let scratch = tempfile::tempdir().unwrap();
     let database = scratch.path().join("resource_manager.db");
-    let bootstrap = Command::new(env!("CARGO_BIN_EXE_two_phase_commit"))
-        .args(["bootstrap", "resource-manager", "--database"])
-        .arg(&database)
-        .status()
-        .unwrap();
-    assert!(bootstrap.success());
-    let mut resource_manager = KilledOnDrop(
-        Command::new(env!("CARGO_BIN_EXE_two_phase_commit"))
-            .args(["resource-manager", "--listen", "127.0.0.1:0", "--database"])
-            .arg(&database)
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap(),
-    );
-    let mut stdout = BufReader::new(resource_manager.0.stdout.take().unwrap());
-    let mut address = String::new();
-    stdout.read_line(&mut address).unwrap();
-    let client = HttpResourceManager::new(address.trim().parse().unwrap());
+    bootstrap_resource_manager(&database);
+    let (_resource_manager, address) = start_resource_manager(&database);
+    let client = HttpResourceManager::new(address);
     let timeout = Duration::from_secs(1);
     assert_eq!(client.prepare("t", timeout).await, Ok(Vote::Prepared));
     // t holds the lock on the one resource
