@@ -33,26 +33,29 @@ LOCAL vars == <<inbox>>
 Init ==
     inbox = {}
 
-\* Each resource manager votes at most once, yes or no, at any time, since
-\* another handler can always have asked it to prepare.
-Vote(rm) ==
-    /\ \A vote \in { PreparedMsg, RefusedMsg } : [ sender |-> rm, message |-> vote ] \notin inbox
-    /\ \E vote \in { PreparedMsg, RefusedMsg } :
-        inbox' = inbox \cup { [ sender |-> rm, message |-> vote ] }
-
 LOCAL ShownDecisions ==
     UNION { { row.decision : row \in reply.rows } : reply \in { m \in inbox : m.sender = Database } }
 
+\* Each resource manager votes at most once, yes or no, at any time, since
+\* another handler can always have asked it to prepare.  But a commit means every
+\* vote was yes.
+Vote(rm) ==
+    /\ \A vote \in { PreparedMsg, RefusedMsg } : [ sender |-> rm, message |-> vote ] \notin inbox
+    /\ \E vote \in IF Committed \in ShownDecisions
+                   THEN { PreparedMsg }
+                   ELSE { PreparedMsg, RefusedMsg } :
+        inbox' = inbox \cup { [ sender |-> rm, message |-> vote ] }
+
 \* Once a reply shows a decision, every reply does.  Until then, some handler's
-\* write can land at any time: an abort, or a commit once every resource manager
-\* has voted yes, since another handler can always hear them all.
+\* write can land at any time: an abort, or a commit unless a resource manager
+\* refused, since another handler can have heard every vote yes.
 LOCAL PossibleDecisions ==
     IF ShownDecisions # {}
     THEN ShownDecisions
     ELSE { Undecided, Aborted } \cup
-        IF \A rm \in ResourceManagers : [ sender |-> rm, message |-> PreparedMsg ] \in inbox
-        THEN { Committed }
-        ELSE {}
+        IF \E rm \in ResourceManagers : [ sender |-> rm, message |-> RefusedMsg ] \in inbox
+        THEN {}
+        ELSE { Committed }
 
 \* The database answers one of this handler's requests with the decision's row,
 \* if there is one.

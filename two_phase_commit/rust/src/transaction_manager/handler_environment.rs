@@ -52,6 +52,9 @@ impl HandlerEnvironment {
     fn vote(&self, rm: usize) -> Vec<Step> {
         match self.voted(rm) {
             Some(_) => vec![],
+            None if self.shown_decision() == Some(Decision::Committed) => {
+                vec![Step::Vote(rm, Vote::Prepared)]
+            }
             None => vec![
                 Step::Vote(rm, Vote::Prepared),
                 Step::Vote(rm, Vote::Refused),
@@ -67,12 +70,11 @@ impl HandlerEnvironment {
     }
 
     fn possible_decisions(&self) -> Vec<Option<Decision>> {
-        let all_prepared =
-            (0..self.resource_managers).all(|rm| self.voted(rm) == Some(Vote::Prepared));
+        let refused = (0..self.resource_managers).any(|rm| self.voted(rm) == Some(Vote::Refused));
         match self.shown_decision() {
             Some(decision) => vec![Some(decision)],
-            None if all_prepared => vec![None, Some(Decision::Aborted), Some(Decision::Committed)],
-            None => vec![None, Some(Decision::Aborted)],
+            None if refused => vec![None, Some(Decision::Aborted)],
+            None => vec![None, Some(Decision::Aborted), Some(Decision::Committed)],
         }
     }
 
@@ -308,10 +310,11 @@ fn next_follows_the_specification() {
     let read = Request::ReadDecision;
     environment.send(read);
     environment.take(Step::Vote(0, Vote::Prepared));
-    environment.take(Step::Vote(1, Vote::Prepared));
     assert_eq!(
         environment.next(),
         [
+            Step::Vote(1, Vote::Prepared),
+            Step::Vote(1, Vote::Refused),
             Step::Reply(None),
             Step::Reply(Some(Decision::Aborted)),
             Step::Reply(Some(Decision::Committed)),
@@ -328,6 +331,7 @@ fn next_follows_the_specification() {
     assert_eq!(
         environment.next(),
         [
+            Step::Vote(1, Vote::Prepared),
             Step::Reply(Some(Decision::Committed)),
             Step::Pair(read, Outcome::Unavailable),
             Step::Pair(read, undecided),
@@ -335,6 +339,17 @@ fn next_follows_the_specification() {
             Step::Pair(write, Outcome::Unavailable),
             Step::Pair(write, committed),
         ]
+    );
+}
+
+#[test]
+fn a_refusal_rules_out_a_commit() {
+    let mut environment = HandlerEnvironment::new(2);
+    environment.send(Request::ReadDecision);
+    environment.take(Step::Vote(1, Vote::Refused));
+    assert_eq!(
+        environment.reply(),
+        [Step::Reply(None), Step::Reply(Some(Decision::Aborted))]
     );
 }
 
@@ -387,7 +402,7 @@ async fn traces_both_sides_in_order() {
     let write = Request::WriteDecision(Decision::Committed);
 
     // A seed whose run commits through its own write.
-    let environment = FuzzedEnvironment::new(61198, 2);
+    let environment = FuzzedEnvironment::new(222836, 2);
     assert_eq!(handle(&environment, "t").await, Ok(Decision::Committed));
     let taken: Vec<Taken> = environment
         .trace()
@@ -452,6 +467,7 @@ async fn traces_the_steps_considered_with_the_one_taken() {
             Step::Vote(1, Vote::Refused),
             Step::Reply(None),
             Step::Reply(Some(Decision::Aborted)),
+            Step::Reply(Some(Decision::Committed)),
             Step::Pair(Request::ReadDecision, Outcome::Unavailable),
         ]
     );
