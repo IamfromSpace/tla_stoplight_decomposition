@@ -28,6 +28,7 @@
             ../two_phase_commit_transaction_manager_handlers.tla
             ../two_phase_commit_transaction_manager_handler_environment.tla
             ../two_phase_commit_transaction_manager_handler_environment_sync_adapter.tla
+            ../two_phase_commit_transaction_manager_handler_sync_environment.tla
           ];
       };
   }

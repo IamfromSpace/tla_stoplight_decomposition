@@ -101,4 +101,11 @@ AsynchronousHandlerGroup == INSTANCE two_phase_commit_transaction_manager_handle
 
 ImplementsAsynchronousHandler == AsynchronousHandlerGroup!Spec
 
+\* To the handler alone, its adapter and environment are its sync environment.
+SyncEnvironment == INSTANCE two_phase_commit_transaction_manager_handler_sync_environment WITH
+    outbox <- handler_outbox[Handler],
+    responses <- adapter_outcomes
+
+ImplementsSyncEnvironment == SyncEnvironment!Spec
+
 ====
