@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::Command;
 
 use super::handler::handle;
-use super::handler_environment::{FuzzedEnvironment, Step, TraceEntry};
+use super::handler_sync_environment::{FuzzedEnvironment, Step, TraceEntry};
 use super::interface::HandlerStep;
 use super::tla::{Request, Response, ToTla};
 

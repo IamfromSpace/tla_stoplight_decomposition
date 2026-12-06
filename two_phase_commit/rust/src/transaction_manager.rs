@@ -1,8 +1,8 @@
 pub mod handler;
 #[cfg(test)]
-mod handler_environment;
+mod handler_sync_environment;
 #[cfg(test)]
-mod handler_trace;
+mod handler_sync_trace;
 pub mod http;
 pub mod interface;
 pub mod server;
