@@ -1,7 +1,7 @@
 ---- MODULE two_phase_commit_transaction_manager_handler_environment_sync_adapter ----
 
 (* Lets a synchronous handler take what its environment sends only as the
-   outcomes of its own requests, at most one each.  Any request can fail
+   responses to its own requests, at most one each.  Any request can fail
    instead.  A request to the database ends with one of its replies, and a
    write only with one showing a decision, since it reads back after inserting.
    A request to prepare ends with the resource manager's vote, and a commit or
@@ -22,17 +22,17 @@ CONSTANTS
     \* Resource manager messages
     PrepareMsg,
 
-    \* Outcomes that aren't messages
+    \* Responses that aren't messages
     Unavailable,
     Acknowledged
 
-VARIABLES inbox, outbox, outcomes
+VARIABLES inbox, outbox, responses
 
 LOCAL Range(map) == { map[key] : key \in DOMAIN map }
 
 LOCAL Writes(request) == \E statement \in Range(request.sql) : statement.statement = Insert
 
-PossibleOutcomes(request) ==
+PossibleResponses(request) ==
     { Unavailable } \cup
         IF request.recipient = Database
         THEN { reply \in inbox : reply.sender = Database /\ (Writes(request) => reply.rows # {}) }
@@ -41,22 +41,22 @@ PossibleOutcomes(request) ==
         ELSE { Acknowledged }
 
 TypeOK ==
-    \A request \in DOMAIN outcomes :
+    \A request \in DOMAIN responses :
         /\ request \in outbox
-        /\ outcomes[request] \in PossibleOutcomes(request)
+        /\ responses[request] \in PossibleResponses(request)
 
-Received == Range(outcomes) \ { Unavailable, Acknowledged }
+Received == Range(responses) \ { Unavailable, Acknowledged }
 
-Init == outcomes = << >>
+Init == responses = << >>
 
-Pair(request, outcome) ==
+Pair(request, response) ==
     /\ request \in outbox
-    /\ request \notin DOMAIN outcomes
-    /\ outcome \in PossibleOutcomes(request)
-    /\ outcomes' = (request :> outcome) @@ outcomes
+    /\ request \notin DOMAIN responses
+    /\ response \in PossibleResponses(request)
+    /\ responses' = (request :> response) @@ responses
 
-Next == \E request \in outbox : \E outcome \in PossibleOutcomes(request) : Pair(request, outcome)
+Next == \E request \in outbox : \E response \in PossibleResponses(request) : Pair(request, response)
 
-Spec == Init /\ [][Next]_outcomes
+Spec == Init /\ [][Next]_responses
 
 ====

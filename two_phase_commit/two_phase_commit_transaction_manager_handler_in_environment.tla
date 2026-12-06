@@ -1,6 +1,6 @@
 ---- MODULE two_phase_commit_transaction_manager_handler_in_environment ----
 
-(* One handler in its environment, seeing messages only as the outcomes of its
+(* One handler in its environment, seeing messages only as the responses to its
    own requests, through the adapter. *)
 
 CONSTANTS
@@ -35,7 +35,7 @@ CONSTANTS
     CommitMsg,
     AbortMsg,
 
-    \* Outcomes that aren't messages
+    \* Responses that aren't messages
     Unavailable,
     Acknowledged
 
@@ -50,14 +50,14 @@ VARIABLES
     handler_outbox,
 
     \* Adapter vars
-    adapter_outcomes,
+    adapter_responses,
 
     \* Environment vars
     inbox
 
 Adapter == INSTANCE two_phase_commit_transaction_manager_handler_environment_sync_adapter WITH
     outbox <- handler_outbox[Handler],
-    outcomes <- adapter_outcomes
+    responses <- adapter_responses
 
 HandlerGroup == INSTANCE two_phase_commit_transaction_manager_handlers WITH
     Handlers <- { Handler },
@@ -70,7 +70,7 @@ Environment == INSTANCE two_phase_commit_transaction_manager_handler_environment
     outbox <- handler_outbox[Handler]
 
 HandlerVars == <<handler_state, handler_prepared, handler_outbox>>
-AdapterVars == <<adapter_outcomes>>
+AdapterVars == <<adapter_responses>>
 EnvironmentVars == <<inbox>>
 
 LOCAL vars == <<HandlerVars, AdapterVars, EnvironmentVars>>
@@ -103,7 +103,7 @@ ImplementsAsynchronousHandler == AsynchronousHandlerGroup!Spec
 \* To the handler alone, its adapter and environment are its sync environment.
 SyncEnvironment == INSTANCE two_phase_commit_transaction_manager_handler_sync_environment WITH
     outbox <- handler_outbox[Handler],
-    responses <- adapter_outcomes
+    responses <- adapter_responses
 
 ImplementsSyncEnvironment == SyncEnvironment!Spec
 

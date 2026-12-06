@@ -5,7 +5,7 @@
    and each reply goes back to its recipient.  Every handler sees all of inbox,
    which belongs to the environment, and outbox[rm] is everything the handlers
    send rm.  If Synchronous, one handler instead sees messages only as the
-   outcomes of its own requests, through an adapter. *)
+   responses to its own requests, through an adapter. *)
 
 CONSTANTS
     Handlers,
@@ -52,7 +52,7 @@ VARIABLES
     db_outbox,
 
     \* Adapter vars
-    adapter_outcomes,
+    adapter_responses,
 
     \* Environment vars
     inbox
@@ -85,7 +85,7 @@ SomeHandler == CHOOSE handler \in Handlers : TRUE
 Adapter == INSTANCE two_phase_commit_transaction_manager_handler_environment_sync_adapter WITH
     inbox <- HandlerInbox[SomeHandler],
     outbox <- handler_outbox[SomeHandler],
-    outcomes <- adapter_outcomes
+    responses <- adapter_responses
 
 HandlerView ==
     IF Synchronous
@@ -105,7 +105,7 @@ DB == INSTANCE two_phase_commit_sqlite WITH
 
 HandlerVars == <<handler_state, handler_prepared, handler_outbox>>
 DBVars == <<db_tables, db_outbox>>
-AdapterVars == <<adapter_outcomes>>
+AdapterVars == <<adapter_responses>>
 
 LOCAL vars == <<HandlerVars, DBVars, AdapterVars>>
 

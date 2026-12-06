@@ -51,7 +51,7 @@ VARIABLES
     handler_outbox,
     db_tables,
     db_outbox,
-    adapter_outcomes,
+    adapter_responses,
 
     \* Environment vars
     inbox
@@ -61,7 +61,7 @@ TM == INSTANCE two_phase_commit_transaction_manager_refined
 Environment == INSTANCE two_phase_commit_transaction_manager_environment WITH
     outbox <- TM!outbox
 
-TMVars == <<handler_state, handler_prepared, handler_outbox, db_tables, db_outbox, adapter_outcomes>>
+TMVars == <<handler_state, handler_prepared, handler_outbox, db_tables, db_outbox, adapter_responses>>
 EnvironmentVars == <<inbox>>
 
 LOCAL vars == <<TMVars, EnvironmentVars>>
