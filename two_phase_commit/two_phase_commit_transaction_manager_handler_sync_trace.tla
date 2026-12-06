@@ -1,13 +1,12 @@
 ---- MODULE two_phase_commit_transaction_manager_handler_sync_trace ----
 
-(* Replays traces of a handler under test through the handler in its sync
-   environment, one logged step at a time, whether a trace comes with its
-   fuzzer's steps or from a real run.  Each trace starts from Init, and stutters
-   once it's done.  A step the composite doesn't allow leaves its replay stuck,
-   which TLC reports as a deadlock, so if there's none, every trace is a behavior
-   of the composite.  A fuzzer's step can also list the steps it considered,
-   which ConsideredEveryStep and ConsideredOnlyPossibleSteps check are exactly
-   the steps it could take. *)
+(* Checks that traces of a handler under test, whether with its fuzzer's steps
+   or from a real run, are behaviors of the handler in its sync environment.
+   Each trace starts with the handler idle, having sent and heard nothing, takes
+   its logged steps one at a time, and stutters once it's done.  Where a
+   fuzzer's step lists the steps it considered, ConsideredEveryStep and
+   ConsideredOnlyPossibleSteps check they're exactly the ones its environment
+   could take. *)
 
 EXTENDS Naturals, Sequences, two_phase_commit_transaction_manager_handler_sync_trace_steps
 
@@ -27,7 +26,10 @@ LOCAL traceVars == <<trace, index, HandlerVars, EnvironmentVars>>
 TraceInit ==
     /\ trace \in DOMAIN CachedTraces
     /\ index = 1
-    /\ Init
+    /\ handler_state = [ handler \in { Handler } |-> Idle ]
+    /\ handler_prepared = [ handler \in { Handler } |-> {} ]
+    /\ handler_outbox = [ handler \in { Handler } |-> {} ]
+    /\ responses = << >>
 
 TraceNext ==
     LET currentTrace == CachedTraces[trace]
@@ -40,6 +42,8 @@ TraceNext ==
 
 TraceSpec == TraceInit /\ [][TraceNext]_traceVars
 
+ImplementsHandlerInSyncEnvironment == Spec
+
 ConsideredEveryStep ==
     LET currentTrace == CachedTraces[trace]
         currentEntry == currentTrace[index]
@@ -51,12 +55,13 @@ ConsideredEveryStep ==
     IN  index \in DOMAIN currentTrace /\ "considered" \in DOMAIN currentEntry =>
             ~ENABLED StepsNotConsidered
 
-\* Not strictly needed, as enough traces would take and so replay each step considered, but this
+\* Not strictly needed, as enough traces would take and so check each step considered, but this
 \* gets more out of each trace
 ConsideredOnlyPossibleSteps ==
     LET currentTrace == CachedTraces[trace]
         currentEntry == currentTrace[index]
     IN  index \in DOMAIN currentTrace /\ "considered" \in DOMAIN currentEntry =>
-            \A i \in DOMAIN currentEntry.considered : ENABLED EvalStep(currentEntry.considered[i])
+            \A i \in DOMAIN currentEntry.considered :
+                ENABLED (EvalStep(currentEntry.considered[i]) /\ Environment!Next)
 
 ====

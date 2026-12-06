@@ -1,5 +1,5 @@
 //! Writes the fuzzer's traces for two_phase_commit_transaction_manager_handler_sync_trace.tla to
-//! replay.
+//! check.
 
 use std::fs;
 use std::path::Path;
@@ -114,6 +114,9 @@ INVARIANT
     TypeOK
     ConsideredEveryStep
     ConsideredOnlyPossibleSteps
+
+PROPERTY
+    ImplementsHandlerInSyncEnvironment
 "#;
 
 #[tokio::test]

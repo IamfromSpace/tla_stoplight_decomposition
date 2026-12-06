@@ -2,12 +2,14 @@
 
 (* The steps a handler under test logs, along with its fuzzer if it has one, as
    records named as in the Rust trace, which numbers resource managers from
-   zero.  EvalStep is the composite's step for one, with the other component
-   unchanged, so it can rule a step out as well as replay one.  What the handler
-   observes is the response to one of its requests: one the fuzzer already took,
-   which it must agree with, or, without a fuzzer, the response itself. *)
+   zero.  EvalStep is what a step does to the composite's variables, without
+   asking whether the composite could take it, which is for its Spec to judge.
+   An observation says what the response to one of the handler's requests is,
+   just as the fuzzer's response does, so one that agrees with the fuzzer changes
+   nothing, and one that disagrees changes a response, which the composite never
+   does.  Without a fuzzer, the observation is the response itself. *)
 
-EXTENDS FiniteSets, Naturals, two_phase_commit_transaction_manager_handler_in_sync_environment
+EXTENDS FiniteSets, Naturals, TLC, two_phase_commit_transaction_manager_handler_in_sync_environment
 
 \* The resource managers in some order, so the traces' numbers can name them
 LOCAL Numbered ==
@@ -52,39 +54,49 @@ LOCAL ParseResponse(response) ==
       [] response.kind = "Acknowledged" -> Acknowledged
 
 LOCAL EvalHandlerStep(step) ==
-    /\ "handler" \in DOMAIN step
-    /\ CASE step.handler = "Start" -> HandlerGroup!Start(Handler)
-         [] step.handler = "Collect" -> HandlerGroup!Collect(Handler)
-         [] step.handler = "Learn" ->
-                /\ HandlerGroup!Learn(Handler)
-                /\ handler_state'[Handler] = ParseDecision(step.decision)
-         [] step.handler = "RequestPrepare" ->
-                HandlerGroup!RequestPrepare(Handler, ParseResourceManager(step.rm))
-         [] step.handler = "ReceivePrepared" ->
-                HandlerGroup!ReceivePrepared(Handler, ParseResourceManager(step.rm))
-         [] step.handler = "Commit" -> HandlerGroup!Commit(Handler)
-         [] step.handler = "Abort" -> HandlerGroup!Abort(Handler)
-         [] step.handler = "Timeout" -> HandlerGroup!Timeout(Handler)
-         [] step.handler = "Broadcast" ->
-                HandlerGroup!Broadcast(Handler, ParseResourceManager(step.rm))
+    LET Become(state) == handler_state' = [ handler_state EXCEPT ![Handler] = state ]
+        Send(request) == handler_outbox' = [ handler_outbox EXCEPT ![Handler] = @ \cup { request } ]
+    IN  CASE step.handler = "Start" ->
+                /\ Become(Reading)
+                /\ Send([ recipient |-> Database, sql |-> HandlerGroup!ReadDecision ])
+                /\ UNCHANGED handler_prepared
+          [] step.handler = "Collect" ->
+                /\ Become(Collecting)
+                /\ UNCHANGED <<handler_prepared, handler_outbox>>
+          [] step.handler = "Learn" ->
+                /\ Become(ParseDecision(step.decision))
+                /\ UNCHANGED <<handler_prepared, handler_outbox>>
+          [] step.handler = "RequestPrepare" ->
+                /\ Send([ recipient |-> ParseResourceManager(step.rm), message |-> PrepareMsg ])
+                /\ UNCHANGED <<handler_state, handler_prepared>>
+          [] step.handler = "ReceivePrepared" ->
+                /\ handler_prepared' = [ handler_prepared EXCEPT ![Handler] =
+                        @ \cup { ParseResourceManager(step.rm) } ]
+                /\ UNCHANGED <<handler_state, handler_outbox>>
+          [] step.handler = "Commit" ->
+                /\ Become(Reading)
+                /\ Send([ recipient |-> Database, sql |-> HandlerGroup!WriteDecision(Committed) ])
+                /\ UNCHANGED handler_prepared
+          [] step.handler \in { "Abort", "Timeout" } ->
+                /\ Become(Reading)
+                /\ Send([ recipient |-> Database, sql |-> HandlerGroup!WriteDecision(Aborted) ])
+                /\ UNCHANGED handler_prepared
+          [] step.handler = "Broadcast" ->
+                /\ Send([ recipient |-> ParseResourceManager(step.rm),
+                          message |-> IF handler_state[Handler] = Committed
+                                      THEN CommitMsg
+                                      ELSE AbortMsg ])
+                /\ UNCHANGED <<handler_state, handler_prepared>>
 
-LOCAL EvalEnvironmentStep(step) ==
-    /\ "environment" \in DOMAIN step
-    /\ step.environment = "Respond"
-    /\ Environment!Respond(ParseRequest(step.request), ParseResponse(step.response))
-
-LOCAL EvalObservation(step) ==
-    /\ "observed" \in DOMAIN step
-    /\ step.observed = "Respond"
-    /\ LET request == ParseRequest(step.request)
-           response == ParseResponse(step.response)
-       IN  IF request \in DOMAIN responses
-           THEN responses[request] = response /\ UNCHANGED EnvironmentVars
-           ELSE Environment!Respond(request, response)
+LOCAL EvalResponse(step) ==
+    responses' = (ParseRequest(step.request) :> ParseResponse(step.response)) @@ responses
 
 EvalStep(step) ==
-    \/ EvalHandlerStep(step) /\ UNCHANGED EnvironmentVars
-    \/ EvalEnvironmentStep(step) /\ UNCHANGED HandlerVars
-    \/ EvalObservation(step) /\ UNCHANGED HandlerVars
+    CASE "handler" \in DOMAIN step ->
+            EvalHandlerStep(step) /\ UNCHANGED EnvironmentVars
+      [] "environment" \in DOMAIN step /\ step.environment = "Respond" ->
+            EvalResponse(step) /\ UNCHANGED HandlerVars
+      [] "observed" \in DOMAIN step /\ step.observed = "Respond" ->
+            EvalResponse(step) /\ UNCHANGED HandlerVars
 
 ====
