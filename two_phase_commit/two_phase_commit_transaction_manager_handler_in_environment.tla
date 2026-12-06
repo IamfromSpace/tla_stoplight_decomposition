@@ -1,8 +1,7 @@
 ---- MODULE two_phase_commit_transaction_manager_handler_in_environment ----
 
 (* One handler in its environment, seeing messages only as the outcomes of its
-   own requests, through the adapter.  This is what a handler under test and
-   its fuzzer make up together. *)
+   own requests, through the adapter. *)
 
 CONSTANTS
     Handler,

@@ -1,4 +1,5 @@
-//! Writes the fuzzer's traces for two_phase_commit_transaction_manager_handler_trace.tla to replay.
+//! Writes the fuzzer's traces for two_phase_commit_transaction_manager_handler_sync_trace.tla to
+//! replay.
 
 use std::fs;
 use std::path::Path;
@@ -6,25 +7,16 @@ use std::process::Command;
 
 use super::handler::handle;
 use super::handler_environment::{FuzzedEnvironment, Step, TraceEntry};
-use super::interface::{Decision, HandlerStep, Vote};
-use super::tla::{Outcome, Request, ToTla};
+use super::interface::HandlerStep;
+use super::tla::{Request, Response, ToTla};
 
 fn step_fields(step: &Step) -> String {
-    match step {
-        Step::Vote(rm, vote) => format!(
-            r#"environment |-> "Vote", rm |-> {rm}, vote |-> {}"#,
-            vote.to_tla()
-        ),
-        Step::Reply(decision) => format!(
-            r#"environment |-> "Reply", decision |-> {}"#,
-            decision.to_tla()
-        ),
-        Step::Pair(request, outcome) => format!(
-            r#"environment |-> "Pair", request |-> {}, outcome |-> {}"#,
-            request.to_tla(),
-            outcome.to_tla()
-        ),
-    }
+    let Step::Respond(request, response) = step;
+    format!(
+        r#"environment |-> "Respond", request |-> {}, response |-> {}"#,
+        request.to_tla(),
+        response.to_tla()
+    )
 }
 
 impl ToTla for Step {
@@ -58,34 +50,24 @@ impl ToTla for [TraceEntry] {
 }
 
 #[test]
-fn writes_environment_steps_as_the_trace_spec_parses_them() {
-    for (step, tla) in [
-        (
-            Step::Vote(1, Vote::Prepared),
-            r#"[ environment |-> "Vote", rm |-> 1, vote |-> "Prepared" ]"#,
-        ),
-        (
-            Step::Reply(Some(Decision::Aborted)),
-            r#"[ environment |-> "Reply", decision |-> "Aborted" ]"#,
-        ),
-        (
-            Step::Pair(Request::ReadDecision, Outcome::Unavailable),
-            r#"[ environment |-> "Pair", request |-> [ kind |-> "ReadDecision" ], outcome |-> [ kind |-> "Unavailable" ] ]"#,
-        ),
-    ] {
-        assert_eq!(step.to_tla(), tla);
-    }
+fn writes_an_environment_step_as_the_trace_spec_parses_it() {
+    assert_eq!(
+        Step::Respond(Request::ReadDecision, Response::Unavailable).to_tla(),
+        r#"[ environment |-> "Respond", request |-> [ kind |-> "ReadDecision" ], response |-> [ kind |-> "Unavailable" ] ]"#
+    );
 }
 
 #[test]
 fn writes_an_environment_entry_as_the_step_taken_with_those_considered() {
+    let unavailable = Step::Respond(Request::Abort(0), Response::Unavailable);
+    let acknowledged = Step::Respond(Request::Abort(0), Response::Acknowledged);
     let entry = TraceEntry::Environment {
-        taken: Step::Reply(None),
-        considered: vec![Step::Reply(None), Step::Reply(Some(Decision::Aborted))],
+        taken: acknowledged,
+        considered: vec![unavailable, acknowledged],
     };
     assert_eq!(
         entry.to_tla(),
-        r#"[ environment |-> "Reply", decision |-> "None", considered |-> << [ environment |-> "Reply", decision |-> "None" ], [ environment |-> "Reply", decision |-> "Aborted" ] >> ]"#
+        r#"[ environment |-> "Respond", request |-> [ kind |-> "Abort", rm |-> 0 ], response |-> [ kind |-> "Acknowledged" ], considered |-> << [ environment |-> "Respond", request |-> [ kind |-> "Abort", rm |-> 0 ], response |-> [ kind |-> "Unavailable" ] ], [ environment |-> "Respond", request |-> [ kind |-> "Abort", rm |-> 0 ], response |-> [ kind |-> "Acknowledged" ] ] >> ]"#
     );
 }
 
@@ -101,7 +83,7 @@ fn writes_a_trace_as_a_sequence_of_its_entries() {
     );
 }
 
-const FUZZED_MODULE: &str = "two_phase_commit_transaction_manager_handler_trace_fuzzed";
+const FUZZED_MODULE: &str = "two_phase_commit_transaction_manager_handler_sync_trace_fuzzed";
 
 const FUZZED_CONFIG: &str = r#"
 SPECIFICATION TraceSpec
@@ -116,7 +98,6 @@ CONSTANT
     Collecting = Collecting
     Committed = Committed
     Aborted = Aborted
-    Undecided = Undecided
     Database = Database
     Insert = Insert
     Select = Select
@@ -155,7 +136,7 @@ async fn every_fuzzed_trace_is_a_behavior_that_considers_exactly_the_possible_st
     }
     let module = format!(
         "---- MODULE {FUZZED_MODULE} ----\n\
-         EXTENDS two_phase_commit_transaction_manager_handler_trace\n\
+         EXTENDS two_phase_commit_transaction_manager_handler_sync_trace\n\
          Fuzzed ==\n    << {} >>\n\
          ====\n",
         traces.join(",\n       ")

@@ -22,12 +22,10 @@
             ./Cargo.lock
             (fs.fileFilter (x: x.hasExt "rs" || x.hasExt "sql") ./src)
             (fs.fileFilter (x: x.hasExt "rs") ./tests)
-            ../two_phase_commit_transaction_manager_handler_trace.tla
-            ../two_phase_commit_transaction_manager_handler_trace_steps.tla
-            ../two_phase_commit_transaction_manager_handler_in_environment.tla
+            ../two_phase_commit_transaction_manager_handler_sync_trace.tla
+            ../two_phase_commit_transaction_manager_handler_sync_trace_steps.tla
+            ../two_phase_commit_transaction_manager_handler_in_sync_environment.tla
             ../two_phase_commit_transaction_manager_handlers.tla
-            ../two_phase_commit_transaction_manager_handler_environment.tla
-            ../two_phase_commit_transaction_manager_handler_environment_sync_adapter.tla
             ../two_phase_commit_transaction_manager_handler_sync_environment.tla
           ];
       };

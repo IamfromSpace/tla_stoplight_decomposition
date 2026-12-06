@@ -1,7 +1,8 @@
 ---- MODULE two_phase_commit_transaction_manager_handler_in_sync_environment ----
 
 (* One handler in its sync environment, so every step either is the handler's
-   or responds to one of its requests. *)
+   or responds to one of its requests.  This is what a handler under test and
+   its fuzzer make up together. *)
 
 CONSTANTS
     Handler,

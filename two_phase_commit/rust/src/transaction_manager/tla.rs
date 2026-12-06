@@ -1,5 +1,5 @@
-//! What a handler logs, as two_phase_commit_transaction_manager_handler_trace_steps.tla parses
-//! it.
+//! What a handler logs, as two_phase_commit_transaction_manager_handler_sync_trace_steps.tla
+//! parses it.
 
 use super::interface::{Decision, HandlerStep, Observation, Vote};
 
@@ -19,7 +19,7 @@ pub(super) enum Request {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Outcome {
+pub(super) enum Response {
     Received(Message),
     Unavailable,
     Acknowledged,
@@ -88,15 +88,15 @@ impl ToTla for Message {
     }
 }
 
-impl ToTla for Outcome {
+impl ToTla for Response {
     fn to_tla(&self) -> String {
         match self {
-            Outcome::Received(message) => format!(
+            Response::Received(message) => format!(
                 r#"[ kind |-> "Received", message |-> {} ]"#,
                 message.to_tla()
             ),
-            Outcome::Unavailable => r#"[ kind |-> "Unavailable" ]"#.to_string(),
-            Outcome::Acknowledged => r#"[ kind |-> "Acknowledged" ]"#.to_string(),
+            Response::Unavailable => r#"[ kind |-> "Unavailable" ]"#.to_string(),
+            Response::Acknowledged => r#"[ kind |-> "Acknowledged" ]"#.to_string(),
         }
     }
 }
@@ -126,23 +126,23 @@ impl ToTla for HandlerStep {
 
 impl ToTla for Observation {
     fn to_tla(&self) -> String {
-        let (request, outcome) = match *self {
+        let (request, response) = match *self {
             Observation::ReadDecision(read) => (
                 Request::ReadDecision,
-                read.map_or(Outcome::Unavailable, |decision| {
-                    Outcome::Received(Message::Reply(decision))
+                read.map_or(Response::Unavailable, |decision| {
+                    Response::Received(Message::Reply(decision))
                 }),
             ),
             Observation::WriteDecision(proposal, written) => (
                 Request::WriteDecision(proposal),
-                written.map_or(Outcome::Unavailable, |decision| {
-                    Outcome::Received(Message::Reply(Some(decision)))
+                written.map_or(Response::Unavailable, |decision| {
+                    Response::Received(Message::Reply(Some(decision)))
                 }),
             ),
             Observation::Prepare(rm, vote) => (
                 Request::Prepare(rm),
-                vote.map_or(Outcome::Unavailable, |vote| {
-                    Outcome::Received(Message::Vote(rm, vote))
+                vote.map_or(Response::Unavailable, |vote| {
+                    Response::Received(Message::Vote(rm, vote))
                 }),
             ),
             Observation::Inform(rm, decision, informed) => (
@@ -150,26 +150,26 @@ impl ToTla for Observation {
                     Decision::Committed => Request::Commit(rm),
                     Decision::Aborted => Request::Abort(rm),
                 },
-                informed.map_or(Outcome::Unavailable, |()| Outcome::Acknowledged),
+                informed.map_or(Response::Unavailable, |()| Response::Acknowledged),
             ),
         };
         format!(
-            r#"[ observed |-> "Pair", request |-> {}, outcome |-> {} ]"#,
+            r#"[ observed |-> "Respond", request |-> {}, response |-> {} ]"#,
             request.to_tla(),
-            outcome.to_tla()
+            response.to_tla()
         )
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Message, Outcome, Request, ToTla};
+    use super::{Message, Request, Response, ToTla};
     use crate::transaction_manager::interface::{
         Decision, HandlerStep, Observation, Unavailable, Vote,
     };
 
     #[test]
-    fn writes_requests_and_outcomes_as_the_trace_spec_parses_them() {
+    fn writes_requests_and_responses_as_the_trace_spec_parses_them() {
         for (request, tla) in [
             (Request::ReadDecision, r#"[ kind |-> "ReadDecision" ]"#),
             (
@@ -183,19 +183,19 @@ mod tests {
             assert_eq!(request.to_tla(), tla);
         }
 
-        for (outcome, tla) in [
+        for (response, tla) in [
             (
-                Outcome::Received(Message::Vote(1, Vote::Refused)),
+                Response::Received(Message::Vote(1, Vote::Refused)),
                 r#"[ kind |-> "Received", message |-> [ kind |-> "Vote", rm |-> 1, vote |-> "Refused" ] ]"#,
             ),
             (
-                Outcome::Received(Message::Reply(None)),
+                Response::Received(Message::Reply(None)),
                 r#"[ kind |-> "Received", message |-> [ kind |-> "Reply", decision |-> "None" ] ]"#,
             ),
-            (Outcome::Unavailable, r#"[ kind |-> "Unavailable" ]"#),
-            (Outcome::Acknowledged, r#"[ kind |-> "Acknowledged" ]"#),
+            (Response::Unavailable, r#"[ kind |-> "Unavailable" ]"#),
+            (Response::Acknowledged, r#"[ kind |-> "Acknowledged" ]"#),
         ] {
-            assert_eq!(outcome.to_tla(), tla);
+            assert_eq!(response.to_tla(), tla);
         }
     }
 
@@ -228,27 +228,27 @@ mod tests {
     }
 
     #[test]
-    fn writes_an_observation_as_the_pair_the_handler_saw() {
+    fn writes_an_observation_as_the_response_the_handler_saw() {
         for (observation, tla) in [
             (
                 Observation::ReadDecision(Ok(None)),
-                r#"[ observed |-> "Pair", request |-> [ kind |-> "ReadDecision" ], outcome |-> [ kind |-> "Received", message |-> [ kind |-> "Reply", decision |-> "None" ] ] ]"#,
+                r#"[ observed |-> "Respond", request |-> [ kind |-> "ReadDecision" ], response |-> [ kind |-> "Received", message |-> [ kind |-> "Reply", decision |-> "None" ] ] ]"#,
             ),
             (
                 Observation::WriteDecision(Decision::Committed, Ok(Decision::Aborted)),
-                r#"[ observed |-> "Pair", request |-> [ kind |-> "WriteDecision", decision |-> "Committed" ], outcome |-> [ kind |-> "Received", message |-> [ kind |-> "Reply", decision |-> "Aborted" ] ] ]"#,
+                r#"[ observed |-> "Respond", request |-> [ kind |-> "WriteDecision", decision |-> "Committed" ], response |-> [ kind |-> "Received", message |-> [ kind |-> "Reply", decision |-> "Aborted" ] ] ]"#,
             ),
             (
                 Observation::Prepare(1, Ok(Vote::Refused)),
-                r#"[ observed |-> "Pair", request |-> [ kind |-> "Prepare", rm |-> 1 ], outcome |-> [ kind |-> "Received", message |-> [ kind |-> "Vote", rm |-> 1, vote |-> "Refused" ] ] ]"#,
+                r#"[ observed |-> "Respond", request |-> [ kind |-> "Prepare", rm |-> 1 ], response |-> [ kind |-> "Received", message |-> [ kind |-> "Vote", rm |-> 1, vote |-> "Refused" ] ] ]"#,
             ),
             (
                 Observation::Inform(0, Decision::Aborted, Err(Unavailable)),
-                r#"[ observed |-> "Pair", request |-> [ kind |-> "Abort", rm |-> 0 ], outcome |-> [ kind |-> "Unavailable" ] ]"#,
+                r#"[ observed |-> "Respond", request |-> [ kind |-> "Abort", rm |-> 0 ], response |-> [ kind |-> "Unavailable" ] ]"#,
             ),
             (
                 Observation::Inform(1, Decision::Committed, Ok(())),
-                r#"[ observed |-> "Pair", request |-> [ kind |-> "Commit", rm |-> 1 ], outcome |-> [ kind |-> "Acknowledged" ] ]"#,
+                r#"[ observed |-> "Respond", request |-> [ kind |-> "Commit", rm |-> 1 ], response |-> [ kind |-> "Acknowledged" ] ]"#,
             ),
         ] {
             assert_eq!(observation.to_tla(), tla);
