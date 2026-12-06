@@ -1,14 +1,13 @@
 ---- MODULE two_phase_commit_transaction_manager_handler_sync_trace ----
 
-(* Replays traces of a handler under test and its fuzzer through the handler in
-   its sync environment, one logged step at a time.  Each trace starts from
-   Init, and stutters once it's done.  A step the composite doesn't allow leaves
-   its replay stuck, which TLC reports as a deadlock, so if there's none, every
-   trace is a behavior of the composite.  A fuzzer's step can also list the
-   steps it considered, which ConsideredEveryStep and ConsideredOnlyPossibleSteps
-   check are exactly the steps it could take.  What the handler observes only
-   repeats responses the fuzzer took, so it replays as a stutter that must
-   agree. *)
+(* Replays traces of a handler under test through the handler in its sync
+   environment, one logged step at a time, whether a trace comes with its
+   fuzzer's steps or from a real run.  Each trace starts from Init, and stutters
+   once it's done.  A step the composite doesn't allow leaves its replay stuck,
+   which TLC reports as a deadlock, so if there's none, every trace is a behavior
+   of the composite.  A fuzzer's step can also list the steps it considered,
+   which ConsideredEveryStep and ConsideredOnlyPossibleSteps check are exactly
+   the steps it could take. *)
 
 EXTENDS Naturals, Sequences, two_phase_commit_transaction_manager_handler_sync_trace_steps
 

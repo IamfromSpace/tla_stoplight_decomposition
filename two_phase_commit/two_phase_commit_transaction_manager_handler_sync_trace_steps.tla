@@ -1,9 +1,11 @@
 ---- MODULE two_phase_commit_transaction_manager_handler_sync_trace_steps ----
 
-(* The steps a handler under test and its fuzzer log, as records named as in the
-   Rust trace, which numbers resource managers from zero.  EvalStep is the
-   composite's step for one, with the other component unchanged, so it can rule
-   a step out as well as replay one. *)
+(* The steps a handler under test logs, along with its fuzzer if it has one, as
+   records named as in the Rust trace, which numbers resource managers from
+   zero.  EvalStep is the composite's step for one, with the other component
+   unchanged, so it can rule a step out as well as replay one.  What the handler
+   observes is the response to one of its requests: one the fuzzer already took,
+   which it must agree with, or, without a fuzzer, the response itself. *)
 
 EXTENDS FiniteSets, Naturals, two_phase_commit_transaction_manager_handler_in_sync_environment
 
@@ -74,12 +76,15 @@ LOCAL EvalEnvironmentStep(step) ==
 LOCAL EvalObservation(step) ==
     /\ "observed" \in DOMAIN step
     /\ step.observed = "Respond"
-    /\ ParseRequest(step.request) \in DOMAIN responses
-    /\ responses[ParseRequest(step.request)] = ParseResponse(step.response)
+    /\ LET request == ParseRequest(step.request)
+           response == ParseResponse(step.response)
+       IN  IF request \in DOMAIN responses
+           THEN responses[request] = response /\ UNCHANGED EnvironmentVars
+           ELSE Environment!Respond(request, response)
 
 EvalStep(step) ==
     \/ EvalHandlerStep(step) /\ UNCHANGED EnvironmentVars
     \/ EvalEnvironmentStep(step) /\ UNCHANGED HandlerVars
-    \/ EvalObservation(step) /\ UNCHANGED <<HandlerVars, EnvironmentVars>>
+    \/ EvalObservation(step) /\ UNCHANGED HandlerVars
 
 ====
