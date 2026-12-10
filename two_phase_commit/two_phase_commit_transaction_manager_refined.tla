@@ -83,13 +83,14 @@ Schema ==
 SomeHandler == CHOOSE handler \in Handlers : TRUE
 
 Adapter == INSTANCE two_phase_commit_transaction_manager_handler_environment_sync_adapter WITH
-    inbox <- HandlerInbox[SomeHandler],
-    outbox <- handler_outbox[SomeHandler],
+    Handlers <- { SomeHandler },
+    inbox <- [ handler \in { SomeHandler } |-> HandlerInbox[handler] ],
+    outbox <- [ handler \in { SomeHandler } |-> handler_outbox[handler] ],
     responses <- adapter_responses
 
 HandlerView ==
     IF Synchronous
-    THEN [ HandlerInbox EXCEPT ![SomeHandler] = Adapter!Received ]
+    THEN [ HandlerInbox EXCEPT ![SomeHandler] = Adapter!Received(SomeHandler) ]
     ELSE HandlerInbox
 
 HandlerGroup == INSTANCE two_phase_commit_transaction_manager_handlers WITH

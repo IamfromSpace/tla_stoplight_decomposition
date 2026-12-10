@@ -56,14 +56,16 @@ VARIABLES
     inbox
 
 Adapter == INSTANCE two_phase_commit_transaction_manager_handler_environment_sync_adapter WITH
-    outbox <- handler_outbox[Handler],
+    Handlers <- { Handler },
+    inbox <- [ handler \in { Handler } |-> inbox ],
+    outbox <- handler_outbox,
     responses <- adapter_responses
 
 HandlerGroup == INSTANCE two_phase_commit_transaction_manager_handlers WITH
     Handlers <- { Handler },
     state <- handler_state,
     prepared <- handler_prepared,
-    inbox <- [ handler \in { Handler } |-> Adapter!Received ],
+    inbox <- [ handler \in { Handler } |-> Adapter!Received(handler) ],
     outbox <- handler_outbox
 
 Environment == INSTANCE two_phase_commit_transaction_manager_handler_environment WITH
@@ -103,7 +105,7 @@ ImplementsAsynchronousHandler == AsynchronousHandlerGroup!Spec
 \* To the handler alone, its adapter and environment are its sync environment.
 SyncEnvironment == INSTANCE two_phase_commit_transaction_manager_handler_sync_environment WITH
     outbox <- handler_outbox[Handler],
-    responses <- adapter_responses
+    responses <- adapter_responses[Handler]
 
 ImplementsSyncEnvironment == SyncEnvironment!Spec
 
