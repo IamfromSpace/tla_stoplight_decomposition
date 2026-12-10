@@ -51,13 +51,14 @@ VARIABLES
     responses
 
 Environment == INSTANCE two_phase_commit_transaction_manager_handler_sync_environment WITH
-    outbox <- handler_outbox[Handler]
+    Handlers <- { Handler },
+    outbox <- handler_outbox
 
 HandlerGroup == INSTANCE two_phase_commit_transaction_manager_handlers WITH
     Handlers <- { Handler },
     state <- handler_state,
     prepared <- handler_prepared,
-    inbox <- [ handler \in { Handler } |-> Environment!Received ],
+    inbox <- [ handler \in { Handler } |-> Environment!Received(handler) ],
     outbox <- handler_outbox
 
 HandlerVars == <<handler_state, handler_prepared, handler_outbox>>

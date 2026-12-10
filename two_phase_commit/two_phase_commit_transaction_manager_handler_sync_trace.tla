@@ -29,7 +29,7 @@ TraceInit ==
     /\ handler_state = [ handler \in { Handler } |-> Idle ]
     /\ handler_prepared = [ handler \in { Handler } |-> {} ]
     /\ handler_outbox = [ handler \in { Handler } |-> {} ]
-    /\ responses = << >>
+    /\ responses = [ handler \in { Handler } |-> << >> ]
 
 TraceNext ==
     LET currentTrace == CachedTraces[trace]

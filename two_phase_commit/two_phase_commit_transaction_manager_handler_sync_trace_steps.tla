@@ -89,7 +89,8 @@ LOCAL EvalHandlerStep(step) ==
                 /\ UNCHANGED <<handler_state, handler_prepared>>
 
 LOCAL EvalResponse(step) ==
-    responses' = (ParseRequest(step.request) :> ParseResponse(step.response)) @@ responses
+    responses' = [ responses EXCEPT ![Handler] =
+                        (ParseRequest(step.request) :> ParseResponse(step.response)) @@ @ ]
 
 EvalStep(step) ==
     CASE "handler" \in DOMAIN step ->

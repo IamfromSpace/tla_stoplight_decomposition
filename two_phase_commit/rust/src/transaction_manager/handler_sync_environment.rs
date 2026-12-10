@@ -1,5 +1,5 @@
-//! Mirrors two_phase_commit_transaction_manager_handler_sync_environment.tla, and fuzzes the
-//! handler with it.
+//! Mirrors two_phase_commit_transaction_manager_handler_sync_environment.tla for a single handler,
+//! and fuzzes it.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
