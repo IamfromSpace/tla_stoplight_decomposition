@@ -57,7 +57,6 @@ VARIABLES
 
 Adapter == INSTANCE two_phase_commit_transaction_manager_handler_environment_sync_adapter WITH
     Handlers <- { Handler },
-    inbox <- [ handler \in { Handler } |-> inbox ],
     outbox <- handler_outbox,
     responses <- adapter_responses
 
@@ -69,7 +68,8 @@ HandlerGroup == INSTANCE two_phase_commit_transaction_manager_handlers WITH
     outbox <- handler_outbox
 
 Environment == INSTANCE two_phase_commit_transaction_manager_handler_environment WITH
-    outbox <- handler_outbox[Handler]
+    Handlers <- { Handler },
+    outbox <- handler_outbox
 
 HandlerVars == <<handler_state, handler_prepared, handler_outbox>>
 AdapterVars == <<adapter_responses>>
@@ -97,7 +97,6 @@ AsynchronousHandlerGroup == INSTANCE two_phase_commit_transaction_manager_handle
     Handlers <- { Handler },
     state <- handler_state,
     prepared <- handler_prepared,
-    inbox <- [ handler \in { Handler } |-> inbox ],
     outbox <- handler_outbox
 
 ImplementsAsynchronousHandler == AsynchronousHandlerGroup!Spec
