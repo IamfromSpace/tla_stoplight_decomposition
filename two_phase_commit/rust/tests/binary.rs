@@ -1,9 +1,14 @@
-use std::io::{BufRead, BufReader};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{BufRead, BufReader, Read};
 use std::net::SocketAddr;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use rand::rngs::StdRng;
+use rand::{RngExt, SeedableRng};
 use two_phase_commit::transaction_manager::http::HttpResourceManager;
 use two_phase_commit::transaction_manager::interface::{ResourceManager, Vote};
 
@@ -53,7 +58,7 @@ fn bootstrap_transaction_manager(database: &Path) {
 fn start_transaction_manager(
     database: &Path,
     resource_managers: &[SocketAddr],
-) -> (KilledOnDrop, SocketAddr) {
+) -> (KilledOnDrop, SocketAddr, JoinHandle<String>) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_two_phase_commit"));
     command
         .arg("transaction-manager")
@@ -67,7 +72,7 @@ fn start_transaction_manager(
     let mut transaction_manager = KilledOnDrop(
         command
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .unwrap(),
     );
@@ -75,7 +80,13 @@ fn start_transaction_manager(
     BufReader::new(transaction_manager.0.stdout.as_mut().unwrap())
         .read_line(&mut address)
         .unwrap();
-    (transaction_manager, address.trim().parse().unwrap())
+    let mut stderr = transaction_manager.0.stderr.take().unwrap();
+    let log = thread::spawn(move || {
+        let mut log = String::new();
+        stderr.read_to_string(&mut log).unwrap();
+        log
+    });
+    (transaction_manager, address.trim().parse().unwrap(), log)
 }
 
 #[test]
@@ -119,8 +130,201 @@ fn serves_a_transaction_manager_across_resource_managers() {
     let (_second_resource_manager, second_address) = start_resource_manager(&second_database);
     let database = scratch.path().join("transaction_manager.db");
     bootstrap_transaction_manager(&database);
-    let (_transaction_manager, address) =
+    let (_transaction_manager, address, _) =
         start_transaction_manager(&database, &[first_address, second_address]);
     let commit = ureq::put(format!("http://{address}/committed_transactions/t")).send_empty();
     assert_eq!(commit.unwrap().status(), 200);
+}
+
+const LOGGED_MODULE: &str = "two_phase_commit_transaction_manager_handler_sync_trace_logged";
+
+const LOGGED_CONFIG: &str = r#"
+SPECIFICATION TraceSpec
+
+CONSTANT
+    Traces <- Logged
+    Handler = h
+    ResourceManagers = { r1, r2 }
+    \* A trace doesn't name its transaction, so this stands for each one's
+    Txn = "t"
+    Idle = Idle
+    Reading = Reading
+    Collecting = Collecting
+    Committed = Committed
+    Aborted = Aborted
+    Database = Database
+    Insert = Insert
+    Select = Select
+    DoNothing = DoNothing
+    PrepareMsg = PrepareMsg
+    PreparedMsg = PreparedMsg
+    RefusedMsg = RefusedMsg
+    CommitMsg = CommitMsg
+    AbortMsg = AbortMsg
+    Unavailable = Unavailable
+    Acknowledged = Acknowledged
+
+INVARIANT
+    TypeOK
+
+PROPERTY
+    ImplementsHandlerInSyncEnvironment
+"#;
+
+#[test]
+fn every_trace_the_transaction_manager_logs_is_a_behavior() {
+    let scratch = tempfile::tempdir().unwrap();
+    let first_database = scratch.path().join("first_resource_manager.db");
+    bootstrap_resource_manager(&first_database);
+    let (_first_resource_manager, first_address) = start_resource_manager(&first_database);
+    let second_database = scratch.path().join("second_resource_manager.db");
+    bootstrap_resource_manager(&second_database);
+    let (second_resource_manager, second_address) = start_resource_manager(&second_database);
+    let database = scratch.path().join("transaction_manager.db");
+    bootstrap_transaction_manager(&database);
+    let (transaction_manager, address, log) =
+        start_transaction_manager(&database, &[first_address, second_address]);
+
+    let transactions = format!("http://{address}/committed_transactions");
+    let commit = |id: &str| ureq::put(format!("{transactions}/{id}")).send_empty();
+    assert_eq!(commit("t").unwrap().status(), 200);
+    assert_eq!(commit("t").unwrap().status(), 200);
+    // u holds the first resource manager's one resource, so it refuses v
+    let u = format!("http://{first_address}/prepared_transactions/u");
+    ureq::put(&u).send_empty().unwrap();
+    assert!(matches!(commit("v"), Err(ureq::Error::StatusCode(409))));
+    ureq::delete(&u).call().unwrap();
+    // Without the second resource manager, w aborts, but can't tell it so
+    drop(second_resource_manager);
+    assert!(matches!(commit("w"), Err(ureq::Error::StatusCode(503))));
+    drop(transaction_manager);
+
+    let traces = handler_traces(&log.join().unwrap());
+    assert_eq!(traces.len(), 4);
+    assert_behaviors(&traces);
+}
+
+fn handler_traces(log: &str) -> Vec<String> {
+    let mut traces: BTreeMap<String, BTreeMap<u64, String>> = BTreeMap::new();
+    for line in log.lines() {
+        let record: serde_json::Value = serde_json::from_str(line).unwrap();
+        let log_record = &record["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0];
+        if log_record["eventName"] != "TLA_TRACE_STEP" {
+            continue;
+        }
+        let attributes = log_record["attributes"].as_array().unwrap();
+        let value = |key: &str| {
+            let attribute = attributes.iter().find(|attribute| attribute["key"] == key);
+            &attribute.unwrap()["value"]
+        };
+        let handler = value("tla_trace.handler")["stringValue"].as_str().unwrap();
+        let step = value("tla_trace.step")["intValue"].as_str().unwrap();
+        let tla = log_record["body"]["stringValue"].as_str().unwrap();
+        traces
+            .entry(handler.to_owned())
+            .or_default()
+            .insert(step.parse().unwrap(), tla.to_owned());
+    }
+    traces
+        .into_values()
+        .map(|steps| {
+            let steps: Vec<String> = steps.into_values().collect();
+            format!("<< {} >>", steps.join(",\n          "))
+        })
+        .collect()
+}
+
+fn assert_behaviors(traces: &[String]) {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let specifications = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    for entry in fs::read_dir(specifications).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|extension| extension == "tla") {
+            fs::copy(&path, directory.join(path.file_name().unwrap())).unwrap();
+        }
+    }
+    let module = format!(
+        "---- MODULE {LOGGED_MODULE} ----\n\
+         EXTENDS two_phase_commit_transaction_manager_handler_sync_trace\n\
+         Logged ==\n    << {} >>\n\
+         ====\n",
+        traces.join(",\n       ")
+    );
+    let module_file = format!("{LOGGED_MODULE}.tla");
+    let config_file = format!("{LOGGED_MODULE}.cfg");
+    fs::write(directory.join(&module_file), module).unwrap();
+    fs::write(directory.join(&config_file), LOGGED_CONFIG).unwrap();
+
+    let tlc = Command::new("tlc")
+        .current_dir(directory)
+        .arg(&module_file)
+        .arg("-config")
+        .arg(&config_file)
+        .output()
+        .expect("tlc should be on the PATH");
+    assert!(
+        tlc.status.success(),
+        "TLC rejected the logged traces:\n{}{}",
+        String::from_utf8_lossy(&tlc.stdout),
+        String::from_utf8_lossy(&tlc.stderr)
+    );
+}
+
+#[test]
+fn concurrent_calls_agree_on_each_decision_and_log_behaviors() {
+    let scratch = tempfile::tempdir().unwrap();
+    let first_database = scratch.path().join("first_resource_manager.db");
+    bootstrap_resource_manager(&first_database);
+    let (_first_resource_manager, first_address) = start_resource_manager(&first_database);
+    let second_database = scratch.path().join("second_resource_manager.db");
+    bootstrap_resource_manager(&second_database);
+    let (_second_resource_manager, second_address) = start_resource_manager(&second_database);
+    let database = scratch.path().join("transaction_manager.db");
+    bootstrap_transaction_manager(&database);
+    let (transaction_manager, address, log) =
+        start_transaction_manager(&database, &[first_address, second_address]);
+
+    let transactions = format!("http://{address}/committed_transactions");
+    let mut random = StdRng::seed_from_u64(0);
+    let answers: Vec<(usize, u16)> = thread::scope(|scope| {
+        let calls: Vec<_> = (0..25)
+            .flat_map(|id| [id; 8])
+            .map(|id| {
+                // Spread out, so some calls come after their transaction's decision
+                let delay = Duration::from_millis(random.random_range(0..200));
+                let transaction = format!("{transactions}/t{id}");
+                scope.spawn(move || {
+                    thread::sleep(delay);
+                    match ureq::put(transaction).send_empty() {
+                        Ok(response) => (id, response.status().as_u16()),
+                        Err(ureq::Error::StatusCode(status)) => (id, status),
+                        Err(error) => panic!("{error}"),
+                    }
+                })
+            })
+            .collect();
+        calls.into_iter().map(|call| call.join().unwrap()).collect()
+    });
+    drop(transaction_manager);
+
+    let mut answered: BTreeMap<usize, Vec<u16>> = BTreeMap::new();
+    for (id, status) in answers {
+        answered.entry(id).or_default().push(status);
+    }
+    for (id, statuses) in answered {
+        assert!(
+            statuses
+                .iter()
+                .all(|status| [200, 409, 503].contains(status)),
+            "t{id} answered {statuses:?}"
+        );
+        assert!(
+            !(statuses.contains(&200) && statuses.contains(&409)),
+            "t{id} answered {statuses:?}"
+        );
+    }
+    let traces = handler_traces(&log.join().unwrap());
+    assert_eq!(traces.len(), 25 * 8);
+    assert_behaviors(&traces);
 }
