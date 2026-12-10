@@ -1,14 +1,16 @@
 ---- MODULE two_phase_commit_transaction_manager_handlers ----
 
-(* The handlers behind the transaction manager, as a group.  Each has one inbox
-   and one outbox, and every message names the Database or resource manager it
-   comes from or goes to; the composite routes them.  A reminder wakes an idle
-   handler, which reads the decision.  If there is one, the handler broadcasts
-   it forever, since nothing acknowledges it.  If not, it asks each resource
-   manager to prepare, in any order, and collects their votes in memory.  It
-   writes a commit once it has every vote, or an abort on a refusal or a
-   timeout, and reads the decision back.  A handler can crash at any time,
-   forgetting its votes.
+(* The handlers behind the transaction manager, as a group of one or many, all
+   of them or only some.  Each has one inbox and one outbox, and every message
+   names the Database or resource manager it comes from or goes to; the
+   composite routes them, and can make a handler synchronous by only giving it
+   the responses to its own requests.  A reminder wakes an idle handler, which
+   reads the decision.  If there is one, the handler broadcasts it forever,
+   since nothing acknowledges it.  If not, it asks each resource manager to
+   prepare, in any order, and collects their votes in memory.  It writes a
+   commit once it has every vote, or an abort on a refusal or a timeout, and
+   reads the decision back.  A handler can crash at any time, forgetting its
+   votes.
 
    Requests to the Database are SQL, against:
      CREATE TABLE decisions (txn_id TEXT PRIMARY KEY, decision TEXT NOT NULL) STRICT;

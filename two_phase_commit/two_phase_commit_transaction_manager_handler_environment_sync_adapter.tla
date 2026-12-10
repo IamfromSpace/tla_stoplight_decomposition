@@ -1,14 +1,14 @@
 ---- MODULE two_phase_commit_transaction_manager_handler_environment_sync_adapter ----
 
-(* Lets synchronous handlers each take what their environment sends only as the
-   responses to its own requests, at most one each.  Any request can fail
-   instead.  A request to the database ends with one of its replies, and a
-   write only with one showing a decision, since it reads back after inserting.
-   A request to prepare ends with the resource manager's vote, and a commit or
-   an abort with an acknowledgment.  Failures and acknowledgments aren't
-   messages, so a handler never receives them.  The environment is unaware of
-   the pairing: inbox[handler] is everything it has sent the handler, and
-   outbox[handler] everything the handler has sent. *)
+(* Makes a group of handlers, one or many, synchronous: each takes what its
+   environment sends only as the responses to its own requests, at most one
+   each.  Any request can fail instead.  A request to the database ends with
+   one of its replies, and a write only with one showing a decision, since it
+   reads back after inserting.  A request to prepare ends with the resource
+   manager's vote, and a commit or an abort with an acknowledgment.  Failures
+   and acknowledgments aren't messages, so a handler never receives them.  The
+   environment is unaware of the pairing: inbox[handler] is everything it has
+   sent the handler, and outbox[handler] everything the handler has sent. *)
 
 EXTENDS TLC
 

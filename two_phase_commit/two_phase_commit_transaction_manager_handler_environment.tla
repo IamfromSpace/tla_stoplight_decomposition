@@ -1,10 +1,12 @@
 ---- MODULE two_phase_commit_transaction_manager_handler_environment ----
 
-(* The environment of a group of handlers, such as one replica's, or just one:
-   the database, the other handlers, and the transaction manager's environment.
-   inbox[handler] and outbox[handler] are each handler's, and all this depends
-   on: the database's decision only shows in its replies, since every request
-   reads it back, and the other handlers only show through it. *)
+(* The environment of a group of handlers, one or many, all of the transaction
+   manager's or only some, such as a replica's: the database, any other
+   handlers, and the transaction manager's environment.  inbox[handler] and
+   outbox[handler] are each handler's, whether it reads inbox directly or
+   through an adapter, and all this depends on: the database's decision only
+   shows in its replies, since every request reads it back, and the other
+   handlers only show through it. *)
 
 CONSTANTS
     Handlers,

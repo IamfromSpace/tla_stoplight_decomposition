@@ -1,14 +1,15 @@
 ---- MODULE two_phase_commit_transaction_manager_handler_sync_environment ----
 
-(* The environment of a group of synchronous handlers, such as one replica's, or
-   just one: their adapters and their handler environment, which each only
-   hears through the responses to its own requests.  Each request gets at most
-   one, and any can fail instead.  The database responds with the decision's
-   row, if there is one, which a read can miss by running before it, but a
-   write always finds, since it reads back after inserting.  Once any of the
-   handlers hears a decision, every decision any of them hears is the same.  A
-   resource manager responds to a request to prepare with its vote, the same
-   for every handler, and to a commit or an abort with an acknowledgment. *)
+(* The environment of a group of synchronous handlers, one or many, all of the
+   transaction manager's or only some, such as a replica's: their adapters and
+   their handler environment, which each only hears through the responses to
+   its own requests.  Each request gets at most one, and any can fail instead.
+   The database responds with the decision's row, if there is one, which a
+   read can miss by running before it, but a write always finds, since it reads
+   back after inserting.  Once any of the handlers hears a decision, every
+   decision any of them hears is the same.  A resource manager responds to a
+   request to prepare with its vote, the same for every handler, and to a
+   commit or an abort with an acknowledgment. *)
 
 EXTENDS TLC
 
