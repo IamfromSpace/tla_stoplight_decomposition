@@ -1,10 +1,10 @@
 ---- MODULE two_phase_commit_transaction_manager_handler_in_environment ----
 
-(* One handler in its environment, seeing messages only as the responses to its
-   own requests, through the adapter. *)
+(* A group of handlers, one or many, in their environment, each seeing messages
+   only as the responses to its own requests, through its adapter. *)
 
 CONSTANTS
-    Handler,
+    Handlers,
     ResourceManagers,
 
     \* Handler states
@@ -56,19 +56,16 @@ VARIABLES
     inbox
 
 Adapter == INSTANCE two_phase_commit_transaction_manager_handler_environment_sync_adapter WITH
-    Handlers <- { Handler },
     outbox <- handler_outbox,
     responses <- adapter_responses
 
 HandlerGroup == INSTANCE two_phase_commit_transaction_manager_handlers WITH
-    Handlers <- { Handler },
     state <- handler_state,
     prepared <- handler_prepared,
-    inbox <- [ handler \in { Handler } |-> Adapter!Received(handler) ],
+    inbox <- [ handler \in Handlers |-> Adapter!Received(handler) ],
     outbox <- handler_outbox
 
 Environment == INSTANCE two_phase_commit_transaction_manager_handler_environment WITH
-    Handlers <- { Handler },
     outbox <- handler_outbox
 
 HandlerVars == <<handler_state, handler_prepared, handler_outbox>>
@@ -94,16 +91,15 @@ Next ==
 Spec == Init /\ [][Next]_vars
 
 AsynchronousHandlerGroup == INSTANCE two_phase_commit_transaction_manager_handlers WITH
-    Handlers <- { Handler },
     state <- handler_state,
     prepared <- handler_prepared,
     outbox <- handler_outbox
 
-ImplementsAsynchronousHandler == AsynchronousHandlerGroup!Spec
+ImplementsAsynchronousHandlers == AsynchronousHandlerGroup!Spec
 
-\* To the handler alone, its adapter and environment are its sync environment.
+\* To the handlers alone, their adapters and environment are their sync
+\* environment.
 SyncEnvironment == INSTANCE two_phase_commit_transaction_manager_handler_sync_environment WITH
-    Handlers <- { Handler },
     outbox <- handler_outbox,
     responses <- adapter_responses
 
