@@ -155,8 +155,6 @@ let
       WORKERS=$(( $(nproc) * 3 / 4 ))
       cp -L ${./two_phase_commit_transaction_manager_handler_sync_trace_examples.tla} $SPEC
       cp -L ${./two_phase_commit_transaction_manager_handler_sync_trace.tla} two_phase_commit_transaction_manager_handler_sync_trace.tla
-      cp -L ${./two_phase_commit_transaction_manager_handler_sync_trace_steps.tla} two_phase_commit_transaction_manager_handler_sync_trace_steps.tla
-      cp -L ${./two_phase_commit_transaction_manager_handler_in_sync_environment.tla} two_phase_commit_transaction_manager_handler_in_sync_environment.tla
       cp -L ${./two_phase_commit_transaction_manager_handlers_sync_trace.tla} two_phase_commit_transaction_manager_handlers_sync_trace.tla
       cp -L ${./two_phase_commit_transaction_manager_handlers_sync_trace_steps.tla} two_phase_commit_transaction_manager_handlers_sync_trace_steps.tla
       cp -L ${./two_phase_commit_transaction_manager_handlers_in_sync_environment.tla} two_phase_commit_transaction_manager_handlers_in_sync_environment.tla
