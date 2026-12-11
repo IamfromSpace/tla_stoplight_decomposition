@@ -1,4 +1,4 @@
-//! What a handler logs, as two_phase_commit_transaction_manager_handler_sync_trace_steps.tla
+//! What a handler logs, as two_phase_commit_transaction_manager_handlers_sync_trace_steps.tla
 //! parses it.
 
 use super::interface::{Decision, HandlerStep, Observation, Vote};

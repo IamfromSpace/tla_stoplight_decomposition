@@ -91,7 +91,7 @@ SPECIFICATION TraceSpec
 CONSTANT
     Traces <- Fuzzed
     Handler = h
-    ResourceManagers = { r1, r2 }
+    ResourceManagers = { 0, 1 }
     Txn = "t"
     Idle = Idle
     Reading = Reading

@@ -3,7 +3,7 @@
 (* Traces from the fuzzer, and from a transaction manager serving two resource
    managers. *)
 
-EXTENDS two_phase_commit_transaction_manager_handler_sync_trace
+EXTENDS Sequences, two_phase_commit_transaction_manager_handler_sync_trace
 
 \* Between them, these take every kind of step
 Fuzzed ==

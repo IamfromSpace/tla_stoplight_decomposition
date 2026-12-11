@@ -1,16 +1,18 @@
 ---- MODULE two_phase_commit_transaction_manager_handlers_sync_trace_steps ----
 
 (* The steps a group of handlers log for a transaction, as records named as in
-   the Rust trace, each paired with the number of the handler that logged it.
-   Traces number handlers and resource managers from zero, and so must the
-   Handlers and ResourceManagers they're checked with.  EvalStep is what a
-   handler's step does to the composite's variables, without asking whether the
-   composite could take it, which is for its Spec to judge.  An observation is
-   the response to one of the handler's requests. *)
+   the Rust trace, each paired with its handler.  The Rust trace numbers
+   resource managers from zero, and so must the ResourceManagers it's checked
+   with.  EvalStep is what a step does to the composite's variables, without
+   asking whether the composite could take it, which is for its Spec to judge.
+   An observation says what the response to one of a handler's requests is, just
+   as a fuzzer's response does, so one that agrees with the fuzzer changes
+   nothing, and one that disagrees changes a response, which the composite never
+   does.  Without a fuzzer, the observation is the response itself. *)
 
 EXTENDS TLC, two_phase_commit_transaction_manager_handlers_in_sync_environment
 
-LOCAL ParseHandler(number) == CASE number \in Handlers -> number
+LOCAL ParseHandler(handler) == CASE handler \in Handlers -> handler
 
 LOCAL ParseResourceManager(number) == CASE number \in ResourceManagers -> number
 
@@ -93,6 +95,8 @@ EvalStep(entry) ==
         step == entry[2]
     IN  CASE "handler" \in DOMAIN step ->
                 EvalHandlerStep(handler, step) /\ UNCHANGED EnvironmentVars
+          [] "environment" \in DOMAIN step /\ step.environment = "Respond" ->
+                EvalResponse(handler, step) /\ UNCHANGED HandlerVars
           [] "observed" \in DOMAIN step /\ step.observed = "Respond" ->
                 EvalResponse(handler, step) /\ UNCHANGED HandlerVars
 
