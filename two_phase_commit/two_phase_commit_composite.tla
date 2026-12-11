@@ -1,8 +1,9 @@
 ---- MODULE two_phase_commit_composite ----
 
 (* The resource managers and transaction manager of two-phase commit, wired
-   together.  This refines Lamport's TCommit, but not his TwoPhase, whose
-   transaction manager never forgets a vote. *)
+   together.  This refines two_phase_commit_forgetting, and so Lamport's
+   TCommit.  It can't refine his TwoPhase directly, whose transaction manager
+   never forgets a vote. *)
 
 CONSTANTS
     ResourceManagers,
@@ -55,6 +56,8 @@ Init ==
     /\ RMs!Init
     /\ TM!Init
 
+\* Interleaving only: a step of both at once isn't one of
+\* two_phase_commit_forgetting's.
 Next ==
     \/ RMs!Next /\ UNCHANGED TMVars
     \/ TM!Next /\ UNCHANGED RMVars
@@ -67,11 +70,27 @@ RMStateName(s) ==
       [] s = Committed -> "committed"
       [] s = Aborted -> "aborted"
 
-TCommit == INSTANCE TCommit
-    WITH RM <- ResourceManagers,
-         rmState <- [ rm \in ResourceManagers |-> RMStateName(rm_state[rm]) ]
+TMStateName(s) ==
+    CASE s = Undecided -> "init"
+      [] s = Committed -> "committed"
+      [] s = Aborted -> "aborted"
 
-ImplementsTCommit == TCommit!TCSpec
+TwoPhaseMsgs ==
+    LET Voted == { rm \in ResourceManagers : PreparedMsg \in rm_outbox[rm] }
+        Decided(msg) == \E rm \in ResourceManagers : msg \in tm_outbox[rm]
+    IN  { [ type |-> "Prepared", rm |-> rm ] : rm \in Voted }
+            \cup (IF Decided(CommitMsg) THEN { [ type |-> "Commit" ] } ELSE {})
+            \cup (IF Decided(AbortMsg) THEN { [ type |-> "Abort" ] } ELSE {})
+
+TwoPhaseCommitForgetting == INSTANCE two_phase_commit_forgetting
+    WITH RM <- ResourceManagers,
+         rmState <- [ rm \in ResourceManagers |-> RMStateName(rm_state[rm]) ],
+         tmState <- TMStateName(tm_state),
+         tmPrepared <- tm_prepared,
+         msgs <- TwoPhaseMsgs
+
+ImplementsTwoPhaseCommitForgetting == TwoPhaseCommitForgetting!TPSpec
+ImplementsTCommit == TwoPhaseCommitForgetting!TC!TCSpec
 
 \* Any resource manager will do, by symmetry
 LOCAL SomeRM == CHOOSE rm \in ResourceManagers : TRUE

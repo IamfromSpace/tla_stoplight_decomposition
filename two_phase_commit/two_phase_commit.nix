@@ -24,6 +24,7 @@ let
       SPEC=two_phase_commit_composite.tla
       WORKERS=$(( $(nproc) * 3 / 4 ))
       cp -L ${./two_phase_commit_composite.tla} $SPEC
+      cp -L ${./two_phase_commit_forgetting.tla} two_phase_commit_forgetting.tla
       cp -L ${./two_phase_commit_resource_managers_abstract.tla} two_phase_commit_resource_managers_abstract.tla
       cp -L ${./two_phase_commit_transaction_manager_abstract.tla} two_phase_commit_transaction_manager_abstract.tla
       cp -L ${./two_phase_commit_resource_manager_environment.tla} two_phase_commit_resource_manager_environment.tla
