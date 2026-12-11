@@ -25,6 +25,9 @@
             ../two_phase_commit_transaction_manager_handler_sync_trace.tla
             ../two_phase_commit_transaction_manager_handler_sync_trace_steps.tla
             ../two_phase_commit_transaction_manager_handler_in_sync_environment.tla
+            ../two_phase_commit_transaction_manager_handlers_sync_trace.tla
+            ../two_phase_commit_transaction_manager_handlers_sync_trace_steps.tla
+            ../two_phase_commit_transaction_manager_handlers_in_sync_environment.tla
             ../two_phase_commit_transaction_manager_handlers.tla
             ../two_phase_commit_transaction_manager_handlers_sync_environment.tla
           ];

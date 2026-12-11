@@ -203,15 +203,15 @@ fn attribute(attributes: &serde_json::Value, key: &str, kind: &str) -> String {
     attribute.unwrap()["value"][kind].as_str().unwrap().into()
 }
 
-const LOGGED_MODULE: &str = "two_phase_commit_transaction_manager_handler_sync_trace_logged";
+const LOGGED_MODULE: &str = "two_phase_commit_transaction_manager_replica_sync_trace_logged";
 
 const LOGGED_CONFIG: &str = r#"
 SPECIFICATION TraceSpec
 
 CONSTANT
     Traces <- Logged
-    Handler = h
-    ResourceManagers = { r1, r2 }
+    Handlers <- LoggedHandlers
+    ResourceManagers = { 0, 1 }
     \* A trace doesn't name its transaction, so this stands for each one's
     Txn = "t"
     Idle = Idle
@@ -235,7 +235,7 @@ INVARIANT
     TypeOK
 
 PROPERTY
-    ImplementsHandlerInSyncEnvironment
+    ImplementsHandlersInSyncEnvironment
 "#;
 
 #[test]
@@ -266,29 +266,36 @@ fn every_trace_the_transaction_manager_logs_is_a_behavior() {
     assert!(matches!(commit("w"), Err(ureq::Error::StatusCode(503))));
     drop(transaction_manager);
 
-    let traces = handler_traces(&log.join().unwrap());
-    assert_eq!(traces.len(), 4);
+    let traces = replica_traces(&log.join().unwrap());
+    assert_eq!(traces.len(), 3);
     assert_behaviors(&traces);
 }
 
-fn handler_traces(log: &str) -> Vec<String> {
-    let mut traces: BTreeMap<String, BTreeMap<u64, String>> = BTreeMap::new();
+fn replica_traces(log: &str) -> Vec<Vec<(usize, String)>> {
+    let mut traces: BTreeMap<(String, String), BTreeMap<u64, (String, String)>> = BTreeMap::new();
     for record in trace_records(log) {
         traces
-            .entry(record.handler)
+            .entry((record.replica, record.transaction))
             .or_default()
-            .insert(record.step, record.tla);
+            .insert(record.step, (record.handler, record.tla));
     }
     traces
         .into_values()
-        .map(|steps| {
-            let steps: Vec<String> = steps.into_values().collect();
-            format!("<< {} >>", steps.join(",\n          "))
+        .map(|records| {
+            // Numbers the trace's handlers from zero, in the order they first log
+            let mut handlers: BTreeMap<String, usize> = BTreeMap::new();
+            records
+                .into_values()
+                .map(|(handler, tla)| {
+                    let next = handlers.len();
+                    (*handlers.entry(handler).or_insert(next), tla)
+                })
+                .collect()
         })
         .collect()
 }
 
-fn assert_behaviors(traces: &[String]) {
+fn assert_behaviors(traces: &[Vec<(usize, String)>]) {
     let scratch = tempfile::tempdir().unwrap();
     let directory = scratch.path();
     let specifications = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
@@ -298,11 +305,24 @@ fn assert_behaviors(traces: &[String]) {
             fs::copy(&path, directory.join(path.file_name().unwrap())).unwrap();
         }
     }
+    let last_handler = traces.iter().flatten().map(|(handler, _)| handler).max();
+    let traces: Vec<String> = traces
+        .iter()
+        .map(|trace| {
+            let entries: Vec<String> = trace
+                .iter()
+                .map(|(handler, tla)| format!("<< {handler}, {tla} >>"))
+                .collect();
+            format!("<< {} >>", entries.join(",\n          "))
+        })
+        .collect();
     let module = format!(
         "---- MODULE {LOGGED_MODULE} ----\n\
-         EXTENDS two_phase_commit_transaction_manager_handler_sync_trace\n\
+         EXTENDS two_phase_commit_transaction_manager_handlers_sync_trace\n\
+         LoggedHandlers == 0..{}\n\
          Logged ==\n    << {} >>\n\
          ====\n",
+        last_handler.unwrap(),
         traces.join(",\n       ")
     );
     let module_file = format!("{LOGGED_MODULE}.tla");
@@ -378,7 +398,7 @@ fn concurrent_calls_agree_on_each_decision_and_log_behaviors() {
             "t{id} answered {statuses:?}"
         );
     }
-    let traces = handler_traces(&log.join().unwrap());
-    assert_eq!(traces.len(), 25 * 8);
+    let traces = replica_traces(&log.join().unwrap());
+    assert_eq!(traces.len(), 25);
     assert_behaviors(&traces);
 }
