@@ -78,10 +78,10 @@ pub trait Environment: Database + HandlerLog {
     fn resource_managers(&self) -> &[Self::ResourceManager];
 }
 
-/// Shared by every handler, giving each an environment of its own.
+/// Shared by every handler, giving each an environment of its own, for the transaction it handles.
 pub trait ApplicationEnvironment: Sync {
     type HandlerEnvironment<'a>: Environment + Send
     where
         Self: 'a;
-    fn handler_environment(&self) -> Self::HandlerEnvironment<'_>;
+    fn handler_environment(&self, transaction_id: &str) -> Self::HandlerEnvironment<'_>;
 }

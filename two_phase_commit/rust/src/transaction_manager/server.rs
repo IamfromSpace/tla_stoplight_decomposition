@@ -22,7 +22,8 @@ async fn commit<A: ApplicationEnvironment + Send + 'static>(
     State(application): State<Arc<A>>,
     Path(transaction_id): Path<String>,
 ) -> StatusCode {
-    match handle(&application.handler_environment(), &transaction_id).await {
+    let environment = application.handler_environment(&transaction_id);
+    match handle(&environment, &transaction_id).await {
         Ok(Decision::Committed) => StatusCode::OK,
         Ok(Decision::Aborted) => StatusCode::CONFLICT,
         Err(Unavailable) => StatusCode::SERVICE_UNAVAILABLE,

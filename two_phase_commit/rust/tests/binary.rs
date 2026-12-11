@@ -136,6 +136,73 @@ fn serves_a_transaction_manager_across_resource_managers() {
     assert_eq!(commit.unwrap().status(), 200);
 }
 
+#[test]
+fn logs_a_replicas_steps_in_the_order_its_handlers_take_them() {
+    let scratch = tempfile::tempdir().unwrap();
+    let resource_manager_database = scratch.path().join("resource_manager.db");
+    bootstrap_resource_manager(&resource_manager_database);
+    let (_resource_manager, resource_manager_address) =
+        start_resource_manager(&resource_manager_database);
+    let database = scratch.path().join("transaction_manager.db");
+    bootstrap_transaction_manager(&database);
+    let (transaction_manager, address, log) =
+        start_transaction_manager(&database, &[resource_manager_address]);
+
+    let commit = || ureq::put(format!("http://{address}/committed_transactions/t")).send_empty();
+    assert_eq!(commit().unwrap().status(), 200);
+    assert_eq!(commit().unwrap().status(), 200);
+    drop(transaction_manager);
+
+    let mut records = trace_records(&log.join().unwrap());
+    let replica = &records[0].replica;
+    assert!(records.iter().all(|record| &record.replica == replica));
+    assert!(records.iter().all(|record| record.transaction == "t"));
+    records.sort_by_key(|record| record.step);
+    let mut handlers: Vec<&String> = records.iter().map(|record| &record.handler).collect();
+    handlers.dedup();
+    // The second call starts once the first has answered, so its handler's records all follow
+    // the first's
+    assert_eq!(handlers.len(), 2);
+}
+
+struct TraceRecord {
+    replica: String,
+    transaction: String,
+    handler: String,
+    step: u64,
+    tla: String,
+}
+
+fn trace_records(log: &str) -> Vec<TraceRecord> {
+    let mut records = Vec::new();
+    for line in log.lines() {
+        let record: serde_json::Value = serde_json::from_str(line).unwrap();
+        let resource_logs = &record["resourceLogs"][0];
+        let log_record = &resource_logs["scopeLogs"][0]["logRecords"][0];
+        if log_record["eventName"] != "TLA_TRACE_STEP" {
+            continue;
+        }
+        let resource = &resource_logs["resource"]["attributes"];
+        let attributes = &log_record["attributes"];
+        records.push(TraceRecord {
+            replica: attribute(resource, "service.instance.id", "stringValue"),
+            transaction: attribute(attributes, "tla_trace.transaction", "stringValue"),
+            handler: attribute(attributes, "tla_trace.handler", "stringValue"),
+            step: attribute(attributes, "tla_trace.step", "intValue")
+                .parse()
+                .unwrap(),
+            tla: log_record["body"]["stringValue"].as_str().unwrap().into(),
+        });
+    }
+    records
+}
+
+fn attribute(attributes: &serde_json::Value, key: &str, kind: &str) -> String {
+    let attributes = attributes.as_array().unwrap();
+    let attribute = attributes.iter().find(|attribute| attribute["key"] == key);
+    attribute.unwrap()["value"][kind].as_str().unwrap().into()
+}
+
 const LOGGED_MODULE: &str = "two_phase_commit_transaction_manager_handler_sync_trace_logged";
 
 const LOGGED_CONFIG: &str = r#"
@@ -206,24 +273,11 @@ fn every_trace_the_transaction_manager_logs_is_a_behavior() {
 
 fn handler_traces(log: &str) -> Vec<String> {
     let mut traces: BTreeMap<String, BTreeMap<u64, String>> = BTreeMap::new();
-    for line in log.lines() {
-        let record: serde_json::Value = serde_json::from_str(line).unwrap();
-        let log_record = &record["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0];
-        if log_record["eventName"] != "TLA_TRACE_STEP" {
-            continue;
-        }
-        let attributes = log_record["attributes"].as_array().unwrap();
-        let value = |key: &str| {
-            let attribute = attributes.iter().find(|attribute| attribute["key"] == key);
-            &attribute.unwrap()["value"]
-        };
-        let handler = value("tla_trace.handler")["stringValue"].as_str().unwrap();
-        let step = value("tla_trace.step")["intValue"].as_str().unwrap();
-        let tla = log_record["body"]["stringValue"].as_str().unwrap();
+    for record in trace_records(log) {
         traces
-            .entry(handler.to_owned())
+            .entry(record.handler)
             .or_default()
-            .insert(step.parse().unwrap(), tla.to_owned());
+            .insert(record.step, record.tla);
     }
     traces
         .into_values()

@@ -12,7 +12,7 @@ use two_phase_commit::resource_manager::sqlite::SqliteDatabase;
 use two_phase_commit::transaction_manager;
 use two_phase_commit::transaction_manager::http::HttpResourceManager;
 use two_phase_commit::transaction_manager::interface::Decision;
-use two_phase_commit::transaction_manager::trace_log::HandlerTraceLog;
+use two_phase_commit::transaction_manager::trace_log::{HandlerTraceLog, ReplicaTraceLog};
 
 /// The one resource every resource manager changes, as the transaction manager doesn't say which.
 const RESOURCE_ID: &str = "4282a3df-a593-4ec8-80af-edb829659526";
@@ -89,20 +89,21 @@ impl Environment for ResourceManagerEnvironment {}
 struct TransactionManagerApplication {
     database: transaction_manager::sqlite::SqliteDatabase,
     resource_managers: Vec<HttpResourceManager>,
+    trace_log: ReplicaTraceLog,
 }
 
 struct TransactionManagerEnvironment<'a> {
     application: &'a TransactionManagerApplication,
-    log: HandlerTraceLog,
+    log: HandlerTraceLog<'a>,
 }
 
 impl transaction_manager::interface::ApplicationEnvironment for TransactionManagerApplication {
     type HandlerEnvironment<'a> = TransactionManagerEnvironment<'a>;
 
-    fn handler_environment(&self) -> TransactionManagerEnvironment<'_> {
+    fn handler_environment(&self, transaction_id: &str) -> TransactionManagerEnvironment<'_> {
         TransactionManagerEnvironment {
             application: self,
-            log: HandlerTraceLog::default(),
+            log: self.trace_log.handler_log(transaction_id),
         }
     }
 }
@@ -182,6 +183,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     .into_iter()
                     .map(HttpResourceManager::new)
                     .collect(),
+                trace_log: ReplicaTraceLog::default(),
             });
             axum::serve(listener, transaction_manager::server::router(application)).await?;
         }
