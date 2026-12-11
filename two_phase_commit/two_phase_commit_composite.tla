@@ -3,7 +3,8 @@
 (* The resource managers and transaction manager of two-phase commit, wired
    together.  This refines two_phase_commit_forgetting, and so Lamport's
    TCommit.  It can't refine his TwoPhase directly, whose transaction manager
-   never forgets a vote. *)
+   never forgets a vote, but two_phase_commit_forgetting_equivalence_a and _b
+   show that TwoPhase and two_phase_commit_forgetting refine each other. *)
 
 CONSTANTS
     ResourceManagers,

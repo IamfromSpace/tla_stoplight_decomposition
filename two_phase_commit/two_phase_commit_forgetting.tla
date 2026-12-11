@@ -3,7 +3,8 @@
 (* Lamport's TwoPhase, except that the transaction manager needn't durably
    remember votes: it may forget any of them at any time, and receive them
    again even once it has decided, but only commits while it remembers them
-   all. *)
+   all.  two_phase_commit_forgetting_equivalence_a and _b show that each
+   refines the other. *)
 
 CONSTANT RM
 
