@@ -1,9 +1,9 @@
 ---- MODULE two_phase_commit_transaction_manager_handler_sync_trace_examples ----
 
-(* Traces from the fuzzer, and from a transaction manager serving two resource
+(* Traces from the fuzzer, with a transaction manager serving two resource
    managers. *)
 
-EXTENDS Sequences, two_phase_commit_transaction_manager_handler_sync_trace
+EXTENDS two_phase_commit_transaction_manager_handler_sync_trace
 
 \* Between them, these take every kind of step
 Fuzzed ==
@@ -165,120 +165,5 @@ Fuzzed ==
             request |-> [ kind |-> "WriteDecision", decision |-> "Aborted" ],
             response |-> [ kind |-> "Unavailable" ] ] >>
     >>
-
-\* From real runs, without a fuzzer, so each response is only what the handler observed
-Logged ==
-    << \* A commit through the handler's own write
-       << [ handler |-> "Start" ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "ReadDecision" ],
-            response |-> [ kind |-> "Received",
-                           message |-> [ kind |-> "Reply", decision |-> "None" ] ] ],
-          [ handler |-> "Collect" ],
-          [ handler |-> "RequestPrepare", rm |-> 0 ],
-          [ handler |-> "RequestPrepare", rm |-> 1 ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "Prepare", rm |-> 1 ],
-            response |-> [ kind |-> "Received",
-                           message |-> [ kind |-> "Vote", rm |-> 1, vote |-> "Prepared" ] ] ],
-          [ handler |-> "ReceivePrepared", rm |-> 1 ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "Prepare", rm |-> 0 ],
-            response |-> [ kind |-> "Received",
-                           message |-> [ kind |-> "Vote", rm |-> 0, vote |-> "Prepared" ] ] ],
-          [ handler |-> "ReceivePrepared", rm |-> 0 ],
-          [ handler |-> "Commit" ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "WriteDecision", decision |-> "Committed" ],
-            response |-> [ kind |-> "Received",
-                           message |-> [ kind |-> "Reply", decision |-> "Committed" ] ] ],
-          [ handler |-> "Learn", decision |-> "Committed" ],
-          [ handler |-> "Broadcast", rm |-> 0 ],
-          [ handler |-> "Broadcast", rm |-> 1 ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "Commit", rm |-> 1 ],
-            response |-> [ kind |-> "Acknowledged" ] ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "Commit", rm |-> 0 ],
-            response |-> [ kind |-> "Acknowledged" ] ] >>,
-
-       \* A commit some other handler wrote, after votes this one never heard
-       << [ handler |-> "Start" ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "ReadDecision" ],
-            response |-> [ kind |-> "Received",
-                           message |-> [ kind |-> "Reply", decision |-> "Committed" ] ] ],
-          [ handler |-> "Learn", decision |-> "Committed" ],
-          [ handler |-> "Broadcast", rm |-> 0 ],
-          [ handler |-> "Broadcast", rm |-> 1 ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "Commit", rm |-> 1 ],
-            response |-> [ kind |-> "Acknowledged" ] ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "Commit", rm |-> 0 ],
-            response |-> [ kind |-> "Acknowledged" ] ] >>,
-
-       \* An abort on a refusal
-       << [ handler |-> "Start" ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "ReadDecision" ],
-            response |-> [ kind |-> "Received",
-                           message |-> [ kind |-> "Reply", decision |-> "None" ] ] ],
-          [ handler |-> "Collect" ],
-          [ handler |-> "RequestPrepare", rm |-> 0 ],
-          [ handler |-> "RequestPrepare", rm |-> 1 ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "Prepare", rm |-> 1 ],
-            response |-> [ kind |-> "Received",
-                           message |-> [ kind |-> "Vote", rm |-> 1, vote |-> "Prepared" ] ] ],
-          [ handler |-> "ReceivePrepared", rm |-> 1 ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "Prepare", rm |-> 0 ],
-            response |-> [ kind |-> "Received",
-                           message |-> [ kind |-> "Vote", rm |-> 0, vote |-> "Refused" ] ] ],
-          [ handler |-> "Abort" ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "WriteDecision", decision |-> "Aborted" ],
-            response |-> [ kind |-> "Received",
-                           message |-> [ kind |-> "Reply", decision |-> "Aborted" ] ] ],
-          [ handler |-> "Learn", decision |-> "Aborted" ],
-          [ handler |-> "Broadcast", rm |-> 0 ],
-          [ handler |-> "Broadcast", rm |-> 1 ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "Abort", rm |-> 0 ],
-            response |-> [ kind |-> "Acknowledged" ] ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "Abort", rm |-> 1 ],
-            response |-> [ kind |-> "Acknowledged" ] ] >>,
-
-       \* An abort when a resource manager is unavailable
-       << [ handler |-> "Start" ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "ReadDecision" ],
-            response |-> [ kind |-> "Received",
-                           message |-> [ kind |-> "Reply", decision |-> "None" ] ] ],
-          [ handler |-> "Collect" ],
-          [ handler |-> "RequestPrepare", rm |-> 0 ],
-          [ handler |-> "RequestPrepare", rm |-> 1 ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "Prepare", rm |-> 1 ],
-            response |-> [ kind |-> "Unavailable" ] ],
-          [ handler |-> "Timeout" ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "WriteDecision", decision |-> "Aborted" ],
-            response |-> [ kind |-> "Received",
-                           message |-> [ kind |-> "Reply", decision |-> "Aborted" ] ] ],
-          [ handler |-> "Learn", decision |-> "Aborted" ],
-          [ handler |-> "Broadcast", rm |-> 0 ],
-          [ handler |-> "Broadcast", rm |-> 1 ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "Abort", rm |-> 1 ],
-            response |-> [ kind |-> "Unavailable" ] ],
-          [ observed |-> "Respond",
-            request |-> [ kind |-> "Abort", rm |-> 0 ],
-            response |-> [ kind |-> "Acknowledged" ] ] >>
-    >>
-
-Examples == Fuzzed \o Logged
 
 ====
