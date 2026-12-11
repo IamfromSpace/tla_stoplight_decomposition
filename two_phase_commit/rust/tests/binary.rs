@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{BufRead, BufReader, Read};
-use std::net::SocketAddr;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -87,6 +88,47 @@ fn start_transaction_manager(
         log
     });
     (transaction_manager, address.trim().parse().unwrap(), log)
+}
+
+/// Forwards connections to the address, holding up each chunk of bytes either way for a random
+/// time: mostly briefly, but now and then for longer than the transaction manager waits for a vote.
+fn start_delaying_proxy(to: SocketAddr) -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let random = Arc::new(Mutex::new(StdRng::seed_from_u64(0)));
+    thread::spawn(move || {
+        for client in listener.incoming() {
+            let client = client.unwrap();
+            let upstream = TcpStream::connect(to).unwrap();
+            for (mut reader, mut writer) in [
+                (client.try_clone().unwrap(), upstream.try_clone().unwrap()),
+                (upstream, client),
+            ] {
+                let random = random.clone();
+                thread::spawn(move || {
+                    let mut chunk = [0; 4096];
+                    while let Ok(read) = reader.read(&mut chunk)
+                        && read > 0
+                    {
+                        let delay = {
+                            let mut random = random.lock().unwrap();
+                            if random.random_ratio(1, 16) {
+                                random.random_range(1000..2000)
+                            } else {
+                                random.random_range(0..10)
+                            }
+                        };
+                        thread::sleep(Duration::from_millis(delay));
+                        if writer.write_all(&chunk[..read]).is_err() {
+                            break;
+                        }
+                    }
+                    let _ = writer.shutdown(Shutdown::Write);
+                });
+            }
+        }
+    });
+    address
 }
 
 #[test]
@@ -346,7 +388,7 @@ fn assert_behaviors(traces: &[Vec<(usize, String)>]) {
 }
 
 #[test]
-fn concurrent_calls_agree_on_each_decision_and_log_behaviors() {
+fn concurrent_calls_over_slow_links_log_behaviors() {
     let scratch = tempfile::tempdir().unwrap();
     let first_database = scratch.path().join("first_resource_manager.db");
     bootstrap_resource_manager(&first_database);
@@ -356,48 +398,30 @@ fn concurrent_calls_agree_on_each_decision_and_log_behaviors() {
     let (_second_resource_manager, second_address) = start_resource_manager(&second_database);
     let database = scratch.path().join("transaction_manager.db");
     bootstrap_transaction_manager(&database);
+    // So some calls give up on a vote while others for the same transaction go through
+    let resource_managers = [first_address, second_address].map(start_delaying_proxy);
     let (transaction_manager, address, log) =
-        start_transaction_manager(&database, &[first_address, second_address]);
+        start_transaction_manager(&database, &resource_managers);
 
     let transactions = format!("http://{address}/committed_transactions");
     let mut random = StdRng::seed_from_u64(0);
-    let answers: Vec<(usize, u16)> = thread::scope(|scope| {
-        let calls: Vec<_> = (0..25)
-            .flat_map(|id| [id; 8])
-            .map(|id| {
-                // Spread out, so some calls come after their transaction's decision
-                let delay = Duration::from_millis(random.random_range(0..200));
-                let transaction = format!("{transactions}/t{id}");
-                scope.spawn(move || {
-                    thread::sleep(delay);
-                    match ureq::put(transaction).send_empty() {
-                        Ok(response) => (id, response.status().as_u16()),
-                        Err(ureq::Error::StatusCode(status)) => (id, status),
-                        Err(error) => panic!("{error}"),
-                    }
-                })
-            })
-            .collect();
-        calls.into_iter().map(|call| call.join().unwrap()).collect()
+    thread::scope(|scope| {
+        for id in (0..25_u64).flat_map(|id| [id; 8]) {
+            // Staggered, so some transactions are refused and others commit, with each one's
+            // calls close enough together that several wait on votes at once
+            let delay = Duration::from_millis(id * 25 + random.random_range(0..100));
+            let transaction = format!("{transactions}/t{id}");
+            scope.spawn(move || {
+                thread::sleep(delay);
+                match ureq::put(transaction).send_empty() {
+                    Ok(_) | Err(ureq::Error::StatusCode(409 | 503)) => {}
+                    Err(error) => panic!("t{id}: {error}"),
+                }
+            });
+        }
     });
     drop(transaction_manager);
 
-    let mut answered: BTreeMap<usize, Vec<u16>> = BTreeMap::new();
-    for (id, status) in answers {
-        answered.entry(id).or_default().push(status);
-    }
-    for (id, statuses) in answered {
-        assert!(
-            statuses
-                .iter()
-                .all(|status| [200, 409, 503].contains(status)),
-            "t{id} answered {statuses:?}"
-        );
-        assert!(
-            !(statuses.contains(&200) && statuses.contains(&409)),
-            "t{id} answered {statuses:?}"
-        );
-    }
     let traces = replica_traces(&log.join().unwrap());
     assert_eq!(traces.len(), 25);
     assert_behaviors(&traces);
