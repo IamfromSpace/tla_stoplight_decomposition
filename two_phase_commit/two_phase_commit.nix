@@ -72,8 +72,8 @@ let
       cp -L ${./two_phase_commit_transaction_manager_handlers.tla} two_phase_commit_transaction_manager_handlers.tla
       cp -L ${./two_phase_commit_sqlite.tla} two_phase_commit_sqlite.tla
       cp -L ${./two_phase_commit_transaction_manager_environment.tla} two_phase_commit_transaction_manager_environment.tla
-      cp -L ${./two_phase_commit_transaction_manager_handler_environment.tla} two_phase_commit_transaction_manager_handler_environment.tla
-      cp -L ${./two_phase_commit_transaction_manager_handler_environment_sync_adapter.tla} two_phase_commit_transaction_manager_handler_environment_sync_adapter.tla
+      cp -L ${./two_phase_commit_transaction_manager_handlers_environment.tla} two_phase_commit_transaction_manager_handlers_environment.tla
+      cp -L ${./two_phase_commit_transaction_manager_handlers_environment_sync_adapter.tla} two_phase_commit_transaction_manager_handlers_environment_sync_adapter.tla
       cp -L ${./two_phase_commit_transaction_manager_abstract.tla} two_phase_commit_transaction_manager_abstract.tla
       mkdir -p $out/share
       tlc $SPEC -config ${./two_phase_commit_transaction_manager_refined_in_environment.cfg} -workers $WORKERS | tee $out/share/$SPEC.log
@@ -95,31 +95,31 @@ let
       cp -L ${./two_phase_commit_transaction_manager_handlers.tla} two_phase_commit_transaction_manager_handlers.tla
       cp -L ${./two_phase_commit_sqlite.tla} two_phase_commit_sqlite.tla
       cp -L ${./two_phase_commit_transaction_manager_environment.tla} two_phase_commit_transaction_manager_environment.tla
-      cp -L ${./two_phase_commit_transaction_manager_handler_environment.tla} two_phase_commit_transaction_manager_handler_environment.tla
-      cp -L ${./two_phase_commit_transaction_manager_handler_environment_sync_adapter.tla} two_phase_commit_transaction_manager_handler_environment_sync_adapter.tla
+      cp -L ${./two_phase_commit_transaction_manager_handlers_environment.tla} two_phase_commit_transaction_manager_handlers_environment.tla
+      cp -L ${./two_phase_commit_transaction_manager_handlers_environment_sync_adapter.tla} two_phase_commit_transaction_manager_handlers_environment_sync_adapter.tla
       cp -L ${./two_phase_commit_transaction_manager_abstract.tla} two_phase_commit_transaction_manager_abstract.tla
       mkdir -p $out/share
       tlc $SPEC -config ${./two_phase_commit_transaction_manager_refined_in_environment_sync.cfg} -workers $WORKERS | tee $out/share/two_phase_commit_transaction_manager_refined_in_environment_sync.log
       '';
 
-  two_phase_commit_transaction_manager_handler_in_environment =
+  two_phase_commit_transaction_manager_handlers_in_environment =
     runCommand
-      "two_phase_commit_transaction_manager_handler_in_environment"
+      "two_phase_commit_transaction_manager_handlers_in_environment"
       {
         buildInputs = [ tlaplus ];
       }
       ''
       set -euo pipefail
 
-      SPEC=two_phase_commit_transaction_manager_handler_in_environment.tla
+      SPEC=two_phase_commit_transaction_manager_handlers_in_environment.tla
       WORKERS=$(( $(nproc) * 3 / 4 ))
-      cp -L ${./two_phase_commit_transaction_manager_handler_in_environment.tla} $SPEC
+      cp -L ${./two_phase_commit_transaction_manager_handlers_in_environment.tla} $SPEC
       cp -L ${./two_phase_commit_transaction_manager_handlers.tla} two_phase_commit_transaction_manager_handlers.tla
-      cp -L ${./two_phase_commit_transaction_manager_handler_environment.tla} two_phase_commit_transaction_manager_handler_environment.tla
-      cp -L ${./two_phase_commit_transaction_manager_handler_environment_sync_adapter.tla} two_phase_commit_transaction_manager_handler_environment_sync_adapter.tla
-      cp -L ${./two_phase_commit_transaction_manager_handler_sync_environment.tla} two_phase_commit_transaction_manager_handler_sync_environment.tla
+      cp -L ${./two_phase_commit_transaction_manager_handlers_environment.tla} two_phase_commit_transaction_manager_handlers_environment.tla
+      cp -L ${./two_phase_commit_transaction_manager_handlers_environment_sync_adapter.tla} two_phase_commit_transaction_manager_handlers_environment_sync_adapter.tla
+      cp -L ${./two_phase_commit_transaction_manager_handlers_sync_environment.tla} two_phase_commit_transaction_manager_handlers_sync_environment.tla
       mkdir -p $out/share
-      tlc $SPEC -config ${./two_phase_commit_transaction_manager_handler_in_environment.cfg} -workers $WORKERS | tee $out/share/$SPEC.log
+      tlc $SPEC -config ${./two_phase_commit_transaction_manager_handlers_in_environment.cfg} -workers $WORKERS | tee $out/share/$SPEC.log
       '';
 
   two_phase_commit_transaction_manager_replica_in_environment =
@@ -131,13 +131,13 @@ let
       ''
       set -euo pipefail
 
-      SPEC=two_phase_commit_transaction_manager_handler_in_environment.tla
+      SPEC=two_phase_commit_transaction_manager_handlers_in_environment.tla
       WORKERS=$(( $(nproc) * 3 / 4 ))
-      cp -L ${./two_phase_commit_transaction_manager_handler_in_environment.tla} $SPEC
+      cp -L ${./two_phase_commit_transaction_manager_handlers_in_environment.tla} $SPEC
       cp -L ${./two_phase_commit_transaction_manager_handlers.tla} two_phase_commit_transaction_manager_handlers.tla
-      cp -L ${./two_phase_commit_transaction_manager_handler_environment.tla} two_phase_commit_transaction_manager_handler_environment.tla
-      cp -L ${./two_phase_commit_transaction_manager_handler_environment_sync_adapter.tla} two_phase_commit_transaction_manager_handler_environment_sync_adapter.tla
-      cp -L ${./two_phase_commit_transaction_manager_handler_sync_environment.tla} two_phase_commit_transaction_manager_handler_sync_environment.tla
+      cp -L ${./two_phase_commit_transaction_manager_handlers_environment.tla} two_phase_commit_transaction_manager_handlers_environment.tla
+      cp -L ${./two_phase_commit_transaction_manager_handlers_environment_sync_adapter.tla} two_phase_commit_transaction_manager_handlers_environment_sync_adapter.tla
+      cp -L ${./two_phase_commit_transaction_manager_handlers_sync_environment.tla} two_phase_commit_transaction_manager_handlers_sync_environment.tla
       mkdir -p $out/share
       tlc $SPEC -config ${./two_phase_commit_transaction_manager_replica_in_environment.cfg} -workers $WORKERS | tee $out/share/two_phase_commit_transaction_manager_replica_in_environment.log
       '';
@@ -158,7 +158,7 @@ let
       cp -L ${./two_phase_commit_transaction_manager_handler_sync_trace_steps.tla} two_phase_commit_transaction_manager_handler_sync_trace_steps.tla
       cp -L ${./two_phase_commit_transaction_manager_handler_in_sync_environment.tla} two_phase_commit_transaction_manager_handler_in_sync_environment.tla
       cp -L ${./two_phase_commit_transaction_manager_handlers.tla} two_phase_commit_transaction_manager_handlers.tla
-      cp -L ${./two_phase_commit_transaction_manager_handler_sync_environment.tla} two_phase_commit_transaction_manager_handler_sync_environment.tla
+      cp -L ${./two_phase_commit_transaction_manager_handlers_sync_environment.tla} two_phase_commit_transaction_manager_handlers_sync_environment.tla
       mkdir -p $out/share
       tlc $SPEC -config ${./two_phase_commit_transaction_manager_handler_sync_trace_examples.cfg} -workers $WORKERS | tee $out/share/$SPEC.log
       '';
@@ -171,7 +171,7 @@ in
           two_phase_commit_resource_manager_refined_in_environment
           two_phase_commit_transaction_manager_refined_in_environment
           two_phase_commit_transaction_manager_refined_in_environment_sync
-          two_phase_commit_transaction_manager_handler_in_environment
+          two_phase_commit_transaction_manager_handlers_in_environment
           two_phase_commit_transaction_manager_replica_in_environment
           two_phase_commit_transaction_manager_handler_sync_trace_examples
         ];

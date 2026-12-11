@@ -82,7 +82,7 @@ Schema ==
 \* number, since each only sees less.
 SomeHandler == CHOOSE handler \in Handlers : TRUE
 
-Adapter == INSTANCE two_phase_commit_transaction_manager_handler_environment_sync_adapter WITH
+Adapter == INSTANCE two_phase_commit_transaction_manager_handlers_environment_sync_adapter WITH
     Handlers <- { SomeHandler },
     inbox <- [ handler \in { SomeHandler } |-> HandlerInbox[handler] ],
     outbox <- [ handler \in { SomeHandler } |-> handler_outbox[handler] ],

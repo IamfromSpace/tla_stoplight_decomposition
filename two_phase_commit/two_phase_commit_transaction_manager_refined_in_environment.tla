@@ -111,7 +111,7 @@ TMAbstract == INSTANCE two_phase_commit_transaction_manager_abstract WITH
 
 ImplementsAbstractTM == TMAbstract!Spec
 
-HandlerEnvironment == INSTANCE two_phase_commit_transaction_manager_handler_environment WITH
+HandlerEnvironment == INSTANCE two_phase_commit_transaction_manager_handlers_environment WITH
     Handlers <- { TM!SomeHandler },
     inbox <- [ handler \in { TM!SomeHandler } |-> TM!HandlerInbox[handler] ],
     outbox <- [ handler \in { TM!SomeHandler } |-> handler_outbox[handler] ]
@@ -119,7 +119,7 @@ HandlerEnvironment == INSTANCE two_phase_commit_transaction_manager_handler_envi
 ClosedSpecRefinesHandlerEnvironment == HandlerEnvironment!Spec
 
 \* Every handler at once, as one replica.
-ReplicaEnvironment == INSTANCE two_phase_commit_transaction_manager_handler_environment WITH
+ReplicaEnvironment == INSTANCE two_phase_commit_transaction_manager_handlers_environment WITH
     inbox <- TM!HandlerInbox,
     outbox <- handler_outbox
 

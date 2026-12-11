@@ -1,4 +1,4 @@
----- MODULE two_phase_commit_transaction_manager_handler_sync_environment ----
+---- MODULE two_phase_commit_transaction_manager_handlers_sync_environment ----
 
 (* The environment of a group of synchronous handlers, one or many, all of the
    transaction manager's or only some, such as a replica's: their adapters and

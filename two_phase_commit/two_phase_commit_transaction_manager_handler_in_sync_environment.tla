@@ -50,7 +50,7 @@ VARIABLES
     \* Environment vars
     responses
 
-Environment == INSTANCE two_phase_commit_transaction_manager_handler_sync_environment WITH
+Environment == INSTANCE two_phase_commit_transaction_manager_handlers_sync_environment WITH
     Handlers <- { Handler },
     outbox <- handler_outbox
 

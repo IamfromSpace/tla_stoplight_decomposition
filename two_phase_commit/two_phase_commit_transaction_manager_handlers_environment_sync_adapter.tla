@@ -1,4 +1,4 @@
----- MODULE two_phase_commit_transaction_manager_handler_environment_sync_adapter ----
+---- MODULE two_phase_commit_transaction_manager_handlers_environment_sync_adapter ----
 
 (* Makes a group of handlers, one or many, synchronous: each takes what its
    environment sends only as the responses to its own requests, at most one

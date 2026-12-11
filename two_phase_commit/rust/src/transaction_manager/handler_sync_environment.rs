@@ -1,4 +1,4 @@
-//! Mirrors two_phase_commit_transaction_manager_handler_sync_environment.tla for a single handler,
+//! Mirrors two_phase_commit_transaction_manager_handlers_sync_environment.tla for a single handler,
 //! and fuzzes it.
 
 use std::collections::BTreeMap;

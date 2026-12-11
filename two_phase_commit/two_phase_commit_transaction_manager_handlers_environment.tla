@@ -1,4 +1,4 @@
----- MODULE two_phase_commit_transaction_manager_handler_environment ----
+---- MODULE two_phase_commit_transaction_manager_handlers_environment ----
 
 (* The environment of a group of handlers, one or many, all of the transaction
    manager's or only some, such as a replica's: the database, any other
