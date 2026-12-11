@@ -388,7 +388,7 @@ fn assert_behaviors(traces: &[Vec<(usize, String)>]) {
 }
 
 #[test]
-fn concurrent_calls_over_slow_links_log_behaviors() {
+fn concurrent_calls_to_replicas_over_slow_links_log_behaviors() {
     let scratch = tempfile::tempdir().unwrap();
     let first_database = scratch.path().join("first_resource_manager.db");
     bootstrap_resource_manager(&first_database);
@@ -400,17 +400,19 @@ fn concurrent_calls_over_slow_links_log_behaviors() {
     bootstrap_transaction_manager(&database);
     // So some calls give up on a vote while others for the same transaction go through
     let resource_managers = [first_address, second_address].map(start_delaying_proxy);
-    let (transaction_manager, address, log) =
-        start_transaction_manager(&database, &resource_managers);
+    // Processes sharing the database, as in production, so no one replica's log has every
+    // handler of a transaction
+    let replicas = [(); 3].map(|()| start_transaction_manager(&database, &resource_managers));
 
-    let transactions = format!("http://{address}/committed_transactions");
     let mut random = StdRng::seed_from_u64(0);
     thread::scope(|scope| {
-        for id in (0..25_u64).flat_map(|id| [id; 8]) {
+        for (call, id) in (0..25_u64).flat_map(|id| [id; 8]).enumerate() {
             // Staggered, so some transactions are refused and others commit, with each one's
             // calls close enough together that several wait on votes at once
             let delay = Duration::from_millis(id * 25 + random.random_range(0..100));
-            let transaction = format!("{transactions}/t{id}");
+            // Taking turns between the replicas
+            let (_, address, _) = &replicas[call % replicas.len()];
+            let transaction = format!("http://{address}/committed_transactions/t{id}");
             scope.spawn(move || {
                 thread::sleep(delay);
                 match ureq::put(transaction).send_empty() {
@@ -420,9 +422,13 @@ fn concurrent_calls_over_slow_links_log_behaviors() {
             });
         }
     });
-    drop(transaction_manager);
+    let mut log = String::new();
+    for (transaction_manager, _, replica_log) in replicas {
+        drop(transaction_manager);
+        log += &replica_log.join().unwrap();
+    }
 
-    let traces = replica_traces(&log.join().unwrap());
-    assert_eq!(traces.len(), 25);
+    let traces = replica_traces(&log);
+    assert_eq!(traces.len(), 25 * 3);
     assert_behaviors(&traces);
 }
