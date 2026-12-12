@@ -58,31 +58,11 @@ VARIABLES
 
 TM == INSTANCE two_phase_commit_transaction_manager_refined
 
-Environment == INSTANCE two_phase_commit_transaction_manager_environment WITH
-    outbox <- TM!outbox
-
-TMVars == <<handler_state, handler_prepared, handler_outbox, db_tables, db_outbox, adapter_responses>>
-EnvironmentVars == <<inbox>>
-
-LOCAL vars == <<TMVars, EnvironmentVars>>
-
-TypeOK == TM!TypeOK
-
 Decision ==
     LET key == [ txn_id |-> Txn ]
     IN  IF key \in DOMAIN db_tables["decisions"]
         THEN db_tables["decisions"][key].decision
         ELSE Undecided
-
-Init ==
-    /\ TM!Init
-    /\ Environment!Init
-
-Next ==
-    \/ TM!Next /\ UNCHANGED EnvironmentVars
-    \/ Environment!Next /\ UNCHANGED TMVars
-
-Spec == Init /\ [][Next]_vars
 
 \* A decision counts as sent to every resource manager once the database records
 \* it, so the handlers' broadcasts are stutters, unless they're bogus.  A
@@ -94,6 +74,28 @@ AbstractOutbox ==
             CASE Decision = Committed -> { CommitMsg }
               [] Decision = Aborted -> { AbortMsg }
               [] Decision = Undecided -> {} ]
+
+\* The environment sees the abstract transaction manager's outbox, as it does in
+\* the composite that discharges it.
+Environment == INSTANCE two_phase_commit_transaction_manager_environment WITH
+    outbox <- AbstractOutbox
+
+TMVars == <<handler_state, handler_prepared, handler_outbox, db_tables, db_outbox, adapter_responses>>
+EnvironmentVars == <<inbox>>
+
+LOCAL vars == <<TMVars, EnvironmentVars>>
+
+TypeOK == TM!TypeOK
+
+Init ==
+    /\ TM!Init
+    /\ Environment!Init
+
+Next ==
+    \/ TM!Next /\ UNCHANGED EnvironmentVars
+    \/ Environment!Next /\ UNCHANGED TMVars
+
+Spec == Init /\ [][Next]_vars
 
 \* The votes the handlers remember, or all of them once a handler asks to
 \* commit: that request had them all, and can outlive its sender's memory.

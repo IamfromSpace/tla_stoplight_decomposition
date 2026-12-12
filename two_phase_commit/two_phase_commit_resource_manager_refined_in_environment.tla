@@ -58,8 +58,27 @@ VARIABLES
 
 RM == INSTANCE two_phase_commit_resource_manager_refined
 
+AbstractState ==
+    CASE db_transaction = None -> Working
+      [] db_transaction = InProgress -> Prepared
+      [] db_transaction = Success -> Committed
+      [] db_transaction = Fail -> Aborted
+      [] db_transaction = Refused -> Aborted
+
+\* A vote or refusal counts as sent once a database reply records it, so the
+\* handler's own message is a stutter, unless it's bogus.  The transaction
+\* manager can't tell this from a slow delivery, since it never acts on a
+\* missing message.
+AbstractOutbox ==
+    RM!outbox \cup
+        { IF reply.transaction = InProgress THEN PreparedMsg ELSE RefusedMsg :
+            reply \in { reply \in db_outbox : reply.transaction \in { InProgress, Refused } } }
+
+\* The environment sees the abstract resource manager's outbox, as it does in the
+\* composite that discharges it, so it can commit once the database records the
+\* vote, before any handler sends it.
 Environment == INSTANCE two_phase_commit_resource_manager_environment WITH
-    outbox <- RM!outbox
+    outbox <- AbstractOutbox
 
 RMVars == <<handler_state, handler_outbox, db_transaction, db_resource, db_outbox>>
 EnvironmentVars == <<inbox>>
@@ -77,22 +96,6 @@ Next ==
     \/ Environment!Next /\ UNCHANGED RMVars
 
 Spec == Init /\ [][Next]_vars
-
-AbstractState ==
-    CASE db_transaction = None -> Working
-      [] db_transaction = InProgress -> Prepared
-      [] db_transaction = Success -> Committed
-      [] db_transaction = Fail -> Aborted
-      [] db_transaction = Refused -> Aborted
-
-\* A vote or refusal counts as sent once a database reply records it, so the
-\* handler's own message is a stutter, unless it's bogus.  The transaction
-\* manager can't tell this from a slow delivery, since it never acts on a
-\* missing message.
-AbstractOutbox ==
-    RM!outbox \cup
-        { IF reply.transaction = InProgress THEN PreparedMsg ELSE RefusedMsg :
-            reply \in { reply \in db_outbox : reply.transaction \in { InProgress, Refused } } }
 
 RMAbstract == INSTANCE two_phase_commit_resource_manager_abstract WITH
     state <- AbstractState,
