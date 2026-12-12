@@ -53,7 +53,11 @@ VARIABLES
     adapter_responses,
 
     \* Environment vars
-    inbox
+    inbox,
+
+    \* History: the reads each handler has been waiting on since any of them
+    \* first heard a decision, which their sync environment keeps
+    reads_waiting_since_decision_heard
 
 Adapter == INSTANCE two_phase_commit_transaction_manager_handlers_environment_sync_adapter WITH
     outbox <- handler_outbox,
@@ -71,8 +75,9 @@ Environment == INSTANCE two_phase_commit_transaction_manager_handlers_environmen
 HandlerVars == <<handler_state, handler_prepared, handler_outbox>>
 AdapterVars == <<adapter_responses>>
 EnvironmentVars == <<inbox>>
+HistoryVars == <<reads_waiting_since_decision_heard>>
 
-LOCAL vars == <<HandlerVars, AdapterVars, EnvironmentVars>>
+LOCAL vars == <<HandlerVars, AdapterVars, EnvironmentVars, HistoryVars>>
 
 TypeOK ==
     /\ HandlerGroup!TypeOK
@@ -82,11 +87,30 @@ Init ==
     /\ HandlerGroup!Init
     /\ Adapter!Init
     /\ Environment!Init
+    /\ reads_waiting_since_decision_heard = [ handler \in Handlers |-> {} ]
+
+LOCAL DecisionHeard(paired) ==
+    \E handler \in Handlers :
+        \E request \in DOMAIN paired[handler] :
+            /\ paired[handler][request] \notin { Unavailable, Acknowledged }
+            /\ paired[handler][request].sender = Database
+            /\ paired[handler][request].rows # {}
+
+\* The handlers hear only what their adapters pair with their requests, so only
+\* an adapter's step updates the history: the reads still waiting when the first
+\* decision is heard have been waiting since it, until each is answered.
+LOCAL RecordReadsWaiting ==
+    reads_waiting_since_decision_heard' =
+        [ handler \in Handlers |->
+            IF ~DecisionHeard(adapter_responses) /\ DecisionHeard(adapter_responses')
+            THEN { request \in handler_outbox[handler] \ DOMAIN adapter_responses'[handler] :
+                        request = [ recipient |-> Database, sql |-> HandlerGroup!ReadDecision ] }
+            ELSE reads_waiting_since_decision_heard[handler] \ DOMAIN adapter_responses'[handler] ]
 
 Next ==
-    \/ HandlerGroup!Next /\ UNCHANGED <<AdapterVars, EnvironmentVars>>
-    \/ Adapter!Next /\ UNCHANGED <<HandlerVars, EnvironmentVars>>
-    \/ Environment!Next /\ UNCHANGED <<HandlerVars, AdapterVars>>
+    \/ HandlerGroup!Next /\ UNCHANGED <<AdapterVars, EnvironmentVars, HistoryVars>>
+    \/ Adapter!Next /\ RecordReadsWaiting /\ UNCHANGED <<HandlerVars, EnvironmentVars>>
+    \/ Environment!Next /\ UNCHANGED <<HandlerVars, AdapterVars, HistoryVars>>
 
 Spec == Init /\ [][Next]_vars
 

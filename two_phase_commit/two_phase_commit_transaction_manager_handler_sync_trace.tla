@@ -55,7 +55,8 @@ VARIABLES
     handler_outbox,
 
     \* Environment vars
-    responses
+    responses,
+    reads_waiting_since_decision_heard
 
 \* TLC rebuilds a substituted constant each time it's used, but evaluates this once
 LOCAL CachedTraces == Traces

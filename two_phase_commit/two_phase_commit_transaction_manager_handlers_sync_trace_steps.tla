@@ -86,9 +86,30 @@ LOCAL EvalHandlerStep(handler, step) ==
                                       ELSE AbortMsg ])
                 /\ UNCHANGED <<handler_state, handler_prepared>>
 
+LOCAL IsRead(request) == request = [ recipient |-> Database, sql |-> HandlerGroup!ReadDecision ]
+
+LOCAL IsDecision(response) ==
+    /\ response \notin { Unavailable, Acknowledged }
+    /\ response.sender = Database
+    /\ response.rows # {}
+
+\* The reads waiting since a decision was heard are what a replica-wide mutex
+\* would track, inferred from the trace instead: the handler that hears the
+\* first decision any of them hears notes the reads they're all still waiting
+\* on, and a read stops waiting once it's answered.
 LOCAL EvalResponse(handler, step) ==
-    responses' = [ responses EXCEPT ![handler] =
-                        (ParseRequest(step.request) :> ParseResponse(step.response)) @@ @ ]
+    LET request == ParseRequest(step.request)
+        response == ParseResponse(step.response)
+        decisionHeard ==
+            \E each \in Handlers :
+                \E sent \in DOMAIN responses[each] : IsDecision(responses[each][sent])
+    IN  /\ responses' = [ responses EXCEPT ![handler] = (request :> response) @@ @ ]
+        /\ reads_waiting_since_decision_heard' =
+            IF IsDecision(response) /\ ~decisionHeard
+            THEN [ each \in Handlers |->
+                    { sent \in handler_outbox[each] \ DOMAIN responses[each] : IsRead(sent) }
+                        \ (IF each = handler THEN { request } ELSE {}) ]
+            ELSE [ reads_waiting_since_decision_heard EXCEPT ![handler] = @ \ { request } ]
 
 EvalStep(entry) ==
     LET handler == ParseHandler(entry[1])

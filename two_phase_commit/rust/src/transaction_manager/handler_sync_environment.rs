@@ -25,6 +25,7 @@ pub(super) enum Step {
 struct SyncEnvironment {
     outbox: Vec<Request>,
     responses: BTreeMap<Request, Response>,
+    reads_waiting_since_decision_heard: Vec<Request>,
 }
 
 impl SyncEnvironment {
@@ -32,6 +33,7 @@ impl SyncEnvironment {
         SyncEnvironment {
             outbox: Vec::new(),
             responses: BTreeMap::new(),
+            reads_waiting_since_decision_heard: Vec::new(),
         }
     }
 
@@ -62,6 +64,13 @@ impl SyncEnvironment {
         }
     }
 
+    // A read can miss the decision until it's heard, and after, only if it was already waiting.
+    fn can_miss_decision(&self, request: Request) -> bool {
+        request == Request::ReadDecision
+            && (self.heard_decision().is_none()
+                || self.reads_waiting_since_decision_heard.contains(&request))
+    }
+
     fn possible_responses(&self, request: Request) -> Vec<Response> {
         let mut responses = vec![Response::Unavailable];
         match request {
@@ -69,7 +78,7 @@ impl SyncEnvironment {
                 for decision in self.possible_decisions() {
                     responses.push(Response::Received(Message::Reply(Some(decision))));
                 }
-                if request == Request::ReadDecision {
+                if self.can_miss_decision(request) {
                     responses.push(Response::Received(Message::Reply(None)));
                 }
             }
@@ -98,7 +107,17 @@ impl SyncEnvironment {
 
     fn take(&mut self, step: Step) {
         let Step::Respond(request, response) = step;
+        let heard_decision_before = self.heard_decision().is_some();
         self.responses.insert(request, response);
+        // The reads still waiting when the first decision is heard have been waiting since it,
+        // until each is answered.
+        if !heard_decision_before && self.heard_decision().is_some() {
+            self.reads_waiting_since_decision_heard = self.outbox.clone();
+        }
+        let responses = &self.responses;
+        self.reads_waiting_since_decision_heard.retain(|waiting| {
+            *waiting == Request::ReadDecision && !responses.contains_key(waiting)
+        });
     }
 
     fn send(&mut self, request: Request) {
@@ -314,6 +333,39 @@ fn a_refusal_rules_out_a_commit() {
                 write,
                 Response::Received(Message::Reply(Some(Decision::Aborted)))
             ),
+        ]
+    );
+}
+
+// The handler always reads first, but the rule doesn't rely on it.
+#[test]
+fn only_a_read_waiting_when_the_decision_is_heard_can_miss_it() {
+    let read = Request::ReadDecision;
+    let write = Request::WriteDecision(Decision::Committed);
+    let committed = Response::Received(Message::Reply(Some(Decision::Committed)));
+
+    let mut environment = SyncEnvironment::new();
+    environment.send(write);
+    environment.send(read);
+    environment.take(Step::Respond(write, committed));
+    assert_eq!(
+        environment.next(),
+        [
+            Step::Respond(read, Response::Unavailable),
+            Step::Respond(read, committed),
+            Step::Respond(read, Response::Received(Message::Reply(None))),
+        ]
+    );
+
+    let mut environment = SyncEnvironment::new();
+    environment.send(write);
+    environment.take(Step::Respond(write, committed));
+    environment.send(read);
+    assert_eq!(
+        environment.next(),
+        [
+            Step::Respond(read, Response::Unavailable),
+            Step::Respond(read, committed),
         ]
     );
 }

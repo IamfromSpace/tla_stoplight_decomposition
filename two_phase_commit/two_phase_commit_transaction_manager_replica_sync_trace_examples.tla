@@ -119,9 +119,36 @@ AbortWhenUnavailable ==
          request |-> [ kind |-> "Abort", rm |-> 0 ],
          response |-> [ kind |-> "Acknowledged" ] ] >>
 
+\* A read that runs before a commit lands misses it, so its handler finds the
+\* commit through its own write
+MissedCommit ==
+    << [ handler |-> "Start" ],
+       [ observed |-> "Respond",
+         request |-> [ kind |-> "ReadDecision" ],
+         response |-> [ kind |-> "Received",
+                        message |-> [ kind |-> "Reply", decision |-> "None" ] ] ],
+       [ handler |-> "Collect" ],
+       [ handler |-> "RequestPrepare", rm |-> 0 ],
+       [ handler |-> "RequestPrepare", rm |-> 1 ],
+       [ observed |-> "Respond",
+         request |-> [ kind |-> "Prepare", rm |-> 0 ],
+         response |-> [ kind |-> "Unavailable" ] ],
+       [ handler |-> "Timeout" ],
+       [ observed |-> "Respond",
+         request |-> [ kind |-> "WriteDecision", decision |-> "Aborted" ],
+         response |-> [ kind |-> "Received",
+                        message |-> [ kind |-> "Reply", decision |-> "Committed" ] ] ],
+       [ handler |-> "Learn", decision |-> "Committed" ] >>
+
 Examples ==
     << LoggedBy(0, CommitThroughItsOwnWrite) \o LoggedBy(1, CommitReadBack),
        LoggedBy(0, AbortOnARefusal),
-       LoggedBy(0, AbortWhenUnavailable) >>
+       LoggedBy(0, AbortWhenUnavailable),
+       \* The second handler sends its read before the first hears its commit,
+       \* so the read can have run before the commit, though it's answered after
+       LoggedBy(0, SubSeq(CommitThroughItsOwnWrite, 1, 10))
+           \o LoggedBy(1, SubSeq(MissedCommit, 1, 1))
+           \o LoggedBy(0, SubSeq(CommitThroughItsOwnWrite, 11, Len(CommitThroughItsOwnWrite)))
+           \o LoggedBy(1, SubSeq(MissedCommit, 2, Len(MissedCommit))) >>
 
 ====

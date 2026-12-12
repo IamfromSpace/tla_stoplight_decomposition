@@ -6,10 +6,12 @@
    its own requests.  Each request gets at most one, and any can fail instead.
    The database responds with the decision's row, if there is one, which a
    read can miss by running before it, but a write always finds, since it reads
-   back after inserting.  Once any of the handlers hears a decision, every
-   decision any of them hears is the same.  A resource manager responds to a
-   request to prepare with its vote, the same for every handler, and to a
-   commit or an abort with an acknowledgment. *)
+   back after inserting.  The decision is recorded before any of the handlers
+   hears it, so once one does, only a read already waiting can miss it.  Once
+   any of the handlers hears a decision, every decision any of them hears is the
+   same.  A resource manager responds to a request to prepare with its vote, the
+   same for every handler, and to a commit or an abort with an acknowledgment.
+   None of this is hidden: a trace of the handlers' steps fixes all of it. *)
 
 EXTENDS TLC
 
@@ -39,7 +41,13 @@ CONSTANTS
     Unavailable,
     Acknowledged
 
-VARIABLES outbox, responses
+VARIABLES
+    outbox,
+    responses,
+
+    \* The reads each handler has been waiting on since any of them first heard
+    \* a decision, so none until one has
+    reads_waiting_since_decision_heard
 
 LOCAL Range(map) == { map[key] : key \in DOMAIN map }
 
@@ -73,32 +81,53 @@ LOCAL PossibleVotes(rm) ==
     THEN { PreparedMsg }
     ELSE { PreparedMsg, RefusedMsg }
 
-PossibleResponses(request) ==
+\* A read can miss the decision until the handlers hear it, and after, only if
+\* it was already waiting.
+LOCAL CanMissDecision(handler, request) ==
+    /\ ~Writes(request)
+    /\ HeardDecisions = {} \/ request \in reads_waiting_since_decision_heard[handler]
+
+PossibleResponses(handler, request) ==
     { Unavailable } \cup
         IF request.recipient = Database
         THEN { [ sender |-> Database, rows |-> { [ txn_id |-> Txn, decision |-> decision ] } ] :
                     decision \in PossibleDecisions }
-                \cup IF Writes(request) THEN {} ELSE { [ sender |-> Database, rows |-> {} ] }
+                \cup IF CanMissDecision(handler, request)
+                     THEN { [ sender |-> Database, rows |-> {} ] }
+                     ELSE {}
         ELSE IF request.message = PrepareMsg
         THEN { [ sender |-> request.recipient, message |-> vote ] :
                     vote \in PossibleVotes(request.recipient) }
         ELSE { Acknowledged }
 
-TypeOK == \A handler \in Handlers : DOMAIN responses[handler] \subseteq outbox[handler]
+TypeOK ==
+    \A handler \in Handlers :
+        /\ DOMAIN responses[handler] \subseteq outbox[handler]
+        /\ reads_waiting_since_decision_heard[handler] \subseteq outbox[handler]
 
-Init == responses = [ handler \in Handlers |-> << >> ]
+Init ==
+    /\ responses = [ handler \in Handlers |-> << >> ]
+    /\ reads_waiting_since_decision_heard = [ handler \in Handlers |-> {} ]
 
 Respond(handler, request, response) ==
     /\ request \in outbox[handler]
     /\ request \notin DOMAIN responses[handler]
-    /\ response \in PossibleResponses(request)
+    /\ response \in PossibleResponses(handler, request)
     /\ responses' = [ responses EXCEPT ![handler] = (request :> response) @@ @ ]
+    \* The reads still waiting when the first decision is heard have been
+    \* waiting since it, until each is answered.
+    /\ reads_waiting_since_decision_heard' =
+        [ each \in Handlers |->
+            IF HeardDecisions = {} /\ HeardDecisions' # {}
+            THEN { read \in outbox[each] \ DOMAIN responses'[each] :
+                        read.recipient = Database /\ ~Writes(read) }
+            ELSE reads_waiting_since_decision_heard[each] \ DOMAIN responses'[each] ]
 
 Next ==
     \E handler \in Handlers :
         \E request \in outbox[handler] :
-            \E response \in PossibleResponses(request) : Respond(handler, request, response)
+            \E response \in PossibleResponses(handler, request) : Respond(handler, request, response)
 
-Spec == Init /\ [][Next]_responses
+Spec == Init /\ [][Next]_<<responses, reads_waiting_since_decision_heard>>
 
 ====

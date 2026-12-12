@@ -48,7 +48,8 @@ VARIABLES
     handler_outbox,
 
     \* Environment vars
-    responses
+    responses,
+    reads_waiting_since_decision_heard
 
 Environment == INSTANCE two_phase_commit_transaction_manager_handlers_sync_environment WITH
     outbox <- handler_outbox
@@ -60,7 +61,7 @@ HandlerGroup == INSTANCE two_phase_commit_transaction_manager_handlers WITH
     outbox <- handler_outbox
 
 HandlerVars == <<handler_state, handler_prepared, handler_outbox>>
-EnvironmentVars == <<responses>>
+EnvironmentVars == <<responses, reads_waiting_since_decision_heard>>
 
 LOCAL vars == <<HandlerVars, EnvironmentVars>>
 

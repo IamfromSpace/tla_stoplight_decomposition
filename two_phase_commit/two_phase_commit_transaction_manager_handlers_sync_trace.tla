@@ -30,6 +30,7 @@ TraceInit ==
     /\ handler_prepared = [ handler \in Handlers |-> {} ]
     /\ handler_outbox = [ handler \in Handlers |-> {} ]
     /\ responses = [ handler \in Handlers |-> << >> ]
+    /\ reads_waiting_since_decision_heard = [ handler \in Handlers |-> {} ]
 
 TraceNext ==
     LET currentTrace == CachedTraces[trace]
